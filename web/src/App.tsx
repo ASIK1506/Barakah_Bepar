@@ -8,6 +8,9 @@ import {
   CategoryMasterScreen,
   ProductMasterScreen,
   CustomerMasterScreen,
+  SupplierMasterScreen,
+  LedgerMasterScreen,
+  BarcodeGeneratorScreen,
   DenominationScreen,
   PaidInOutScreen,
   DayEndReportScreen,
@@ -20,6 +23,8 @@ import {
 import {
   SalesReturnScreen,
   PurchaseInvoiceScreen,
+  VoucherEntryScreen,
+  RedeemPointsScreen,
   ReceiptPaymentScreen,
   StockUtilityScreen,
   ReportsScreen
@@ -135,6 +140,12 @@ export const App: React.FC = () => {
       case 'purchase_return':
         return <PurchaseInvoiceScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} isReturn />;
 
+      case 'voucher_entry':
+        return <VoucherEntryScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
+      case 'redeem_points':
+        return <RedeemPointsScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
       case 'receipt_entry':
         return <ReceiptPaymentScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="receipt" />;
 
@@ -164,8 +175,16 @@ export const App: React.FC = () => {
         return <PaidInOutScreen onClose={() => setActiveModule('denomination')} isEnglish={isEnglish} />;
 
       case 'supplier_master':
-      case 'tax_master':
+        return <SupplierMasterScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
+      case 'ledger_master':
+        return <LedgerMasterScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
       case 'barcode_gen':
+        return <BarcodeGeneratorScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
+      case 'group_master':
+      case 'tax_master':
         return <GenericMasterUtilityScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} moduleId={activeModule} />;
 
       default:
