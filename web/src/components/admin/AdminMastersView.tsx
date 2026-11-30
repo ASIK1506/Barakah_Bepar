@@ -4,7 +4,6 @@ import {
   Tags,
   Truck,
   Percent,
-  Wallet,
   Plus,
   Edit3,
   Printer,
@@ -37,7 +36,7 @@ export const AdminMastersView: React.FC<AdminMastersViewProps> = ({
   onNotify,
   onConfirm
 }) => {
-  const [subTab, setSubTab] = useState<'products' | 'categories' | 'suppliers' | 'taxes' | 'cash_till'>('products');
+  const [subTab, setSubTab] = useState<'products' | 'categories' | 'suppliers' | 'taxes'>('products');
 
   // Product CRUD modal state
   const [prodModalOpen, setProdModalOpen] = useState(false);
@@ -82,25 +81,8 @@ export const AdminMastersView: React.FC<AdminMastersViewProps> = ({
   const [taxSgst, setTaxSgst] = useState('2.5');
   const [taxCess, setTaxCess] = useState('0');
 
-  // Cash Till & Day-End Denomination state
-  const [denomCounts, setDenomCounts] = useState<Record<number, number>>({
-    500: 18,
-    200: 12,
-    100: 25,
-    50: 14,
-    20: 15,
-    10: 20,
-    5: 10,
-    2: 5,
-    1: 10
-  });
-  const [paidInAmt, setPaidInAmt] = useState('500');
-  const [paidOutAmt, setPaidOutAmt] = useState('250');
-  const [tillNote, setTillNote] = useState('Counter Day-End Cash Tally');
-
   const categories = store.categories || [];
   const taxSlabs = store.taxSlabs || [];
-  const denomLogs = store.denominationLogs || [];
 
   const filteredProducts = store.products.filter(
     p =>
@@ -333,35 +315,13 @@ export const AdminMastersView: React.FC<AdminMastersViewProps> = ({
     setTaxName('');
   };
 
-  const notesTotal = Object.entries(denomCounts).reduce((sum, [val, cnt]) => sum + Number(val) * (cnt || 0), 0);
-  const netCashClosing = notesTotal + (Number(paidInAmt) || 0) - (Number(paidOutAmt) || 0);
-
-  const handleSaveDenomination = () => {
-    const log = {
-      id: `denom-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
-      cashier: 'ADMIN',
-      notesTotal,
-      paidIn: Number(paidInAmt) || 0,
-      paidOut: Number(paidOutAmt) || 0,
-      closingNet: netCashClosing,
-      note: tillNote.trim() || 'Day-End Cash Register Tally'
-    };
-    onUpdateStore({ ...store, denominationLogs: [log, ...denomLogs] });
-    onNotify({
-      type: 'success',
-      title: 'Day-End Cash Tally Recorded',
-      message: `Net Closing Cash: ${formatINR(netCashClosing)} (Drawer: ${formatINR(notesTotal)})`
-    });
-  };
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* Sub-Navigation Card */}
       <div className="bb-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Masters & Cash Register Administration</h2>
+            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Masters Administration</h2>
             <div style={{ fontSize: 12.5, color: '#64748B' }}>
               All changes made here sync directly to Shop POS terminals (`SHOP1`)
             </div>
@@ -379,7 +339,6 @@ export const AdminMastersView: React.FC<AdminMastersViewProps> = ({
             { id: 'categories', label: `Categories (${categories.length})`, icon: <Tags size={14} /> },
             { id: 'suppliers', label: `Suppliers (${store.vendors.length})`, icon: <Truck size={14} /> },
             { id: 'taxes', label: `GST Tax Slabs (${taxSlabs.length})`, icon: <Percent size={14} /> },
-            { id: 'cash_till', label: 'Cash Till & Denomination', icon: <Wallet size={14} /> }
           ].map(t => (
             <button
               key={t.id}
@@ -770,79 +729,7 @@ export const AdminMastersView: React.FC<AdminMastersViewProps> = ({
         </div>
       )}
 
-      {/* TAB 5: CASH TILL, PAID IN / PAID OUT & DAY-END DENOMINATION */}
-      {subTab === 'cash_till' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: 18 }}>
-          <div className="bb-card">
-            <h3 style={{ margin: '0 0 12px 0', fontSize: 15.5, fontWeight: 700 }}>Cash Drawer Denomination Counter</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 14 }}>
-              {[500, 200, 100, 50, 20, 10, 5, 2, 1].map(denom => (
-                <div key={denom} style={{ border: '1px solid var(--bb-border-soft)', borderRadius: 8, padding: 8, background: 'var(--bb-surface-soft)' }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--bb-accent-link)' }}>₹{denom} ×</div>
-                  <input
-                    type="number"
-                    min="0"
-                    value={denomCounts[denom] || 0}
-                    onChange={e => setDenomCounts(prev => ({ ...prev, [denom]: Math.max(0, Number(e.target.value) || 0) }))}
-                    style={{ width: '100%', padding: '5px 7px', borderRadius: 6, border: '1px solid #CBD5E1', marginTop: 4, fontSize: 13 }}
-                  />
-                  <div style={{ fontSize: 11, color: '#64748B', marginTop: 3 }}>
-                    = {formatINR(denom * (denomCounts[denom] || 0))}
-                  </div>
-                </div>
-              ))}
-            </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600 }}>Paid In (Opening / Extra Cash ₹)</label>
-                <input type="number" value={paidInAmt} onChange={e => setPaidInAmt(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
-              </div>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600 }}>Paid Out (Petty Cash Out ₹)</label>
-                <input type="number" value={paidOutAmt} onChange={e => setPaidOutAmt(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
-              </div>
-            </div>
-
-            <input
-              value={tillNote}
-              onChange={e => setTillNote(e.target.value)}
-              placeholder="Shift / Register note"
-              style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginBottom: 12, fontSize: 12.5 }}
-            />
-
-            <div className="bb-highlight-teal" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: 12, borderRadius: 10 }}>
-              <div>
-                <div style={{ fontSize: 11.5, color: 'var(--bb-text-secondary)' }}>Drawer Cash: {formatINR(notesTotal)}</div>
-                <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--bb-accent-link)' }}>Net Closing: {formatINR(netCashClosing)}</div>
-              </div>
-              <button className="bb-btn-primary" onClick={handleSaveDenomination}>Save Day-End Tally</button>
-            </div>
-          </div>
-
-          <div className="bb-card">
-            <h3 style={{ margin: '0 0 12px 0', fontSize: 15.5, fontWeight: 700 }}>Recent Day-End Reconciliation Logs</h3>
-            <table className="bb-table">
-              <thead>
-                <tr><th>Date</th><th>Drawer Cash</th><th>Paid In / Out</th><th>Closing Net</th></tr>
-              </thead>
-              <tbody>
-                {denomLogs.map(log => (
-                  <tr key={log.id}>
-                    <td>
-                      <div style={{ fontWeight: 600 }}>{log.date}</div>
-                      <div style={{ fontSize: 11, color: '#64748B' }}>{log.note}</div>
-                    </td>
-                    <td>{formatINR(log.notesTotal)}</td>
-                    <td style={{ fontSize: 12 }}>+{formatINR(log.paidIn)} / -{formatINR(log.paidOut)}</td>
-                    <td style={{ fontWeight: 800, color: '#15803D' }}>{formatINR(log.closingNet)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* ADD / EDIT PRODUCT MODAL */}
       {prodModalOpen && (
