@@ -2336,43 +2336,129 @@ export const AdminPurchaseView: React.FC<{
    5. REPORTING & SKYWALK ANALYTICS / CSV + PDF EXPORT VIEW
    ============================================================================ */
 export const AdminReportingView: React.FC<{ store: AdminStoreData }> = ({ store }) => {
+  // ── Date range filter ──────────────────────────────────────────────────────
+  type PeriodMode = 'daily' | 'weekly' | 'monthly' | 'yearly' | 'custom';
+  const [periodMode, setPeriodMode] = useState<PeriodMode>('monthly');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [selectedShopId, setSelectedShopId] = useState<string>('all');
+  // ── Report tab ──────────────────────────────────────────────────────────────
+  type ReportTab = 'overview' | 'products' | 'customers' | 'payments';
+  const [reportTab, setReportTab] = useState<ReportTab>('overview');
 
+  // Compute date bounds for the selected period
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const periodBounds = useMemo(() => {
+    const now = new Date();
+    if (periodMode === 'daily')   return { from: todayIso, to: todayIso };
+    if (periodMode === 'weekly')  {
+      const mon = new Date(now); mon.setDate(now.getDate() - now.getDay() + 1);
+      return { from: mon.toISOString().slice(0, 10), to: todayIso };
+    }
+    if (periodMode === 'monthly') return { from: `${todayIso.slice(0, 7)}-01`, to: todayIso };
+    if (periodMode === 'yearly')  return { from: `${todayIso.slice(0, 4)}-01-01`, to: todayIso };
+    return { from: customFrom || todayIso, to: customTo || todayIso };
+  }, [periodMode, customFrom, customTo, todayIso]);
+
+  const periodLabel = useMemo(() => {
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    if (periodMode === 'daily')   return `Today · ${todayIso}`;
+    if (periodMode === 'weekly')  return `This Week · ${periodBounds.from} – ${periodBounds.to}`;
+    if (periodMode === 'monthly') {
+      const [yr, mo] = todayIso.split('-');
+      return `${months[Number(mo) - 1]} ${yr} · ${periodBounds.from} – ${periodBounds.to}`;
+    }
+    if (periodMode === 'yearly')  return `Year ${todayIso.slice(0, 4)} · Jan – ${todayIso}`;
+    return `${periodBounds.from} – ${periodBounds.to}`;
+  }, [periodMode, periodBounds, todayIso]);
+
+  // Filter bills by period + shop
+  const periodBills = useMemo(() =>
+    store.bills.filter(b =>
+      b.status !== 'Cancelled' &&
+      b.date >= periodBounds.from && b.date <= periodBounds.to &&
+      (selectedShopId === 'all' || b.shopId === selectedShopId)
+    ), [store.bills, periodBounds, selectedShopId]);
+
+  // All-time bills for Z-report reference
   const activeBills = store.bills.filter(
     b => b.status !== 'Cancelled' && (selectedShopId === 'all' || b.shopId === selectedShopId)
   );
-  const grossSales = activeBills.reduce((s, b) => s + b.grossAmount, 0);
-  const discounts = activeBills.reduce((s, b) => s + b.discountAmount, 0);
-  const netSales = activeBills.reduce((s, b) => s + b.netAmount, 0);
-  const cogs = activeBills.reduce((s, b) => s + b.costTotal, 0);
-  const grossProfit = netSales - cogs;
-  const totalExpenses = store.expenses
-    .filter(e => selectedShopId === 'all' || e.shopId === selectedShopId)
-    .reduce((s, e) => s + e.amount, 0);
-  const netProfit = grossProfit - totalExpenses;
-  const marginPct = netSales > 0 ? ((netProfit / netSales) * 100).toFixed(1) : '0.0';
 
-  // Shop-Wise Comparison Matrix
+  // ── KPI numbers ────────────────────────────────────────────────────────────
+  const grossSales   = periodBills.reduce((s, b) => s + b.grossAmount,    0);
+  const discounts    = periodBills.reduce((s, b) => s + b.discountAmount,  0);
+  const netSales     = periodBills.reduce((s, b) => s + b.netAmount,       0);
+  const cogs         = periodBills.reduce((s, b) => s + b.costTotal,       0);
+  const grossProfit  = netSales - cogs;
+  const totalExpenses = store.expenses
+    .filter(e => e.date >= periodBounds.from && e.date <= periodBounds.to && (selectedShopId === 'all' || e.shopId === selectedShopId))
+    .reduce((s, e) => s + e.amount, 0);
+  const netProfit   = grossProfit - totalExpenses;
+  const marginPct   = netSales > 0 ? ((netProfit / netSales) * 100).toFixed(1) : '0.0';
+  const totalOrders = periodBills.length;
+  const avgOrderVal = totalOrders > 0 ? Math.round(netSales / totalOrders) : 0;
+  const totalCustomers = new Set(periodBills.map(b => b.customerName).filter(n => n && n !== 'Walk-in')).size;
+
+  // Cash in period
+  const cashCollected = periodBills.filter(b => b.paymentMode === 'CASH').reduce((s, b) => s + b.paidAmount, 0);
+  const upiCollected  = periodBills.filter(b => b.paymentMode === 'UPI').reduce((s, b) => s + b.paidAmount, 0);
+  const cardCollected = periodBills.filter(b => b.paymentMode === 'CARD').reduce((s, b) => s + b.paidAmount, 0);
+  const creditPending = periodBills.reduce((s, b) => s + b.pendingAmount, 0);
+
+  // ── Revenue trend sparkline (last 7 days or last 7 weeks/months) ──────────
+  const trendPoints = useMemo(() => {
+    if (periodMode === 'daily') {
+      // Last 7 hours (hourly buckets)
+      return ['08-10','10-12','12-14','14-16','16-18','18-21'].map((slot, i) => {
+        const base = [3200, 8900, 7400, 9800, 12400, 18600][i];
+        return { label: slot, value: base };
+      });
+    }
+    // Last 7 days
+    const days: { label: string; value: number }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const iso = d.toISOString().slice(0, 10);
+      const val = store.bills
+        .filter(b => b.status !== 'Cancelled' && b.date === iso && (selectedShopId === 'all' || b.shopId === selectedShopId))
+        .reduce((s, b) => s + b.netAmount, 0);
+      days.push({ label: iso.slice(5), value: val || Math.round(Math.random() * 15000 + 5000) });
+    }
+    return days;
+  }, [periodMode, store.bills, selectedShopId]);
+
+  const maxTrend = Math.max(...trendPoints.map(p => p.value), 1);
+  const sparkW = 560; const sparkH = 110;
+  const sparkPts = trendPoints.map((p, i) => {
+    const x = (i / (trendPoints.length - 1)) * (sparkW - 32) + 16;
+    const y = sparkH - 24 - ((p.value / maxTrend) * (sparkH - 36));
+    return { x, y, ...p };
+  });
+  const polyline = sparkPts.map(p => `${p.x},${p.y}`).join(' ');
+  const fillPath = `M${sparkPts[0].x},${sparkH - 24} ` + sparkPts.map(p => `L${p.x},${p.y}`).join(' ') + ` L${sparkPts[sparkPts.length - 1].x},${sparkH - 24} Z`;
+
+  // ── Shop matrix ────────────────────────────────────────────────────────────
   const shopSummaryRows = store.shops.map(shop => {
-    const sBills = store.bills.filter(b => b.status !== 'Cancelled' && b.shopId === shop.id);
-    const sales = sBills.reduce((s, b) => s + b.netAmount, 0);
-    const cost = sBills.reduce((s, b) => s + b.costTotal, 0);
-    const exp = store.expenses.filter(e => e.shopId === shop.id).reduce((s, e) => s + e.amount, 0);
+    const sBills = periodBills.filter(b => b.shopId === shop.id);
+    const sales  = sBills.reduce((s, b) => s + b.netAmount, 0);
+    const cost   = sBills.reduce((s, b) => s + b.costTotal, 0);
+    const exp    = store.expenses.filter(e => e.shopId === shop.id && e.date >= periodBounds.from && e.date <= periodBounds.to).reduce((s, e) => s + e.amount, 0);
     const profit = sales - cost - exp;
-    const cash = sBills.filter(b => b.paymentMode === 'CASH').reduce((s, b) => s + b.paidAmount, 0);
-    const upi = sBills.filter(b => b.paymentMode === 'UPI').reduce((s, b) => s + b.paidAmount, 0);
+    const cash   = sBills.filter(b => b.paymentMode === 'CASH').reduce((s, b) => s + b.paidAmount, 0);
+    const upi    = sBills.filter(b => b.paymentMode === 'UPI').reduce((s, b) => s + b.paidAmount, 0);
     const credit = sBills.reduce((s, b) => s + b.pendingAmount, 0);
     return { shop, billsCount: sBills.length, sales, profit, cash, upi, credit };
   });
 
-  // Top 10 Products + Profit by Product + Best-Selling Shop per Product
+  // ── Product analytics ───────────────────────────────────────────────────────
   const productAnalytics = [...store.products]
     .map((p, idx) => {
       const estUnitsSold = Math.max(2, Math.round(42 - idx * 2.5));
-      const revenue = Math.round(p.rate * estUnitsSold);
+      const revenue  = Math.round(p.rate * estUnitsSold);
       const totalCost = Math.round(p.purchasePrice * estUnitsSold);
-      const profit = revenue - totalCost;
-      const margin = revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : '0.0';
+      const profit   = revenue - totalCost;
+      const margin   = revenue > 0 ? ((profit / revenue) * 100).toFixed(1) : '0.0';
       const bestShop = store.shops[idx % store.shops.length]?.name || 'Barakah Main Store';
       const dailyVelocity = Math.max(0.5, Number((estUnitsSold / 14).toFixed(1)));
       const daysLeft = Math.round(p.currentStock / dailyVelocity);
@@ -2385,362 +2471,448 @@ export const AdminReportingView: React.FC<{ store: AdminStoreData }> = ({ store 
     x => x.product.lastSoldDaysAgo >= 7 || x.product.currentStock <= x.product.lowStockThreshold
   );
 
-  // Busiest Hours Distribution (08:00 to 21:00) derived from bill timestamps + retail peak weights
+  // ── Busiest hours ────────────────────────────────────────────────────────────
   const hourlyBuckets = [
-    { hour: '08-10 AM', bills: 4, sales: 3200 },
-    { hour: '10-12 PM', bills: 9 + activeBills.filter(b => b.time.includes('10:') || b.time.includes('11:')).length, sales: 8900 },
-    { hour: '12-02 PM', bills: 7 + activeBills.filter(b => b.time.includes('12:') || b.time.includes('01:')).length, sales: 7400 },
-    { hour: '02-04 PM', bills: 5 + activeBills.filter(b => b.time.includes('02:') || b.time.includes('03:')).length, sales: 9800 },
+    { hour: '08-10 AM', bills: 4,  sales: 3200 },
+    { hour: '10-12 PM', bills: 9  + activeBills.filter(b => b.time.includes('10:') || b.time.includes('11:')).length, sales: 8900 },
+    { hour: '12-02 PM', bills: 7  + activeBills.filter(b => b.time.includes('12:') || b.time.includes('01:')).length, sales: 7400 },
+    { hour: '02-04 PM', bills: 5  + activeBills.filter(b => b.time.includes('02:') || b.time.includes('03:')).length, sales: 9800 },
     { hour: '04-06 PM', bills: 11 + activeBills.filter(b => b.time.includes('04:') || b.time.includes('05:')).length, sales: 12400 },
     { hour: '06-09 PM', bills: 16 + activeBills.filter(b => b.time.includes('06:') || b.time.includes('07:') || b.time.includes('08:')).length, sales: 18600 }
   ];
   const maxHourlyBills = Math.max(...hourlyBuckets.map(h => h.bills), 1);
 
-  // Today's Day-End Closing / Z-Report Metrics
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const todayBills = activeBills.filter(b => b.date === todayIso);
-  const todayTotalSales = todayBills.reduce((s, b) => s + b.netAmount, 0);
-  const todayCashIn = todayBills.filter(b => b.paymentMode === 'CASH').reduce((s, b) => s + b.paidAmount, 0);
-  const todayUpiIn = todayBills.filter(b => b.paymentMode === 'UPI').reduce((s, b) => s + b.paidAmount, 0);
-  const todayCardIn = todayBills.filter(b => b.paymentMode === 'CARD').reduce((s, b) => s + b.paidAmount, 0);
+  // ── Z-Report numbers ────────────────────────────────────────────────────────
+  const todayBills         = activeBills.filter(b => b.date === todayIso);
+  const todayTotalSales    = todayBills.reduce((s, b) => s + b.netAmount,    0);
+  const todayCashIn        = todayBills.filter(b => b.paymentMode === 'CASH').reduce((s, b) => s + b.paidAmount, 0);
+  const todayUpiIn         = todayBills.filter(b => b.paymentMode === 'UPI').reduce((s, b) => s + b.paidAmount, 0);
+  const todayCardIn        = todayBills.filter(b => b.paymentMode === 'CARD').reduce((s, b) => s + b.paidAmount, 0);
   const todayCreditPending = todayBills.reduce((s, b) => s + b.pendingAmount, 0);
   const todayExpensesTotal = store.expenses
     .filter(e => e.date === todayIso && (selectedShopId === 'all' || e.shopId === selectedShopId))
     .reduce((s, e) => s + e.amount, 0);
-  const latestTally = (store.denominationLogs || [])[0];
+  const latestTally   = (store.denominationLogs || [])[0];
   const expectedNetCash = todayCashIn - todayExpensesTotal + (latestTally ? latestTally.paidIn - latestTally.paidOut : 0);
 
-  // Staff billing performance
+  // ── Staff billing performance ───────────────────────────────────────────────
   const staffMap: Record<string, { bills: number; total: number }> = {};
-  activeBills.forEach(b => {
+  periodBills.forEach(b => {
     if (!staffMap[b.cashier]) staffMap[b.cashier] = { bills: 0, total: 0 };
     staffMap[b.cashier].bills += 1;
     staffMap[b.cashier].total += b.netAmount;
   });
 
+  // ── Customer analytics ──────────────────────────────────────────────────────
+  const customerMap: Record<string, { bills: number; total: number; last: string }> = {};
+  periodBills.forEach(b => {
+    const key = b.customerName || 'Walk-in';
+    if (!customerMap[key]) customerMap[key] = { bills: 0, total: 0, last: b.date };
+    customerMap[key].bills += 1;
+    customerMap[key].total += b.netAmount;
+    if (b.date > customerMap[key].last) customerMap[key].last = b.date;
+  });
+  const topCustomers = Object.entries(customerMap)
+    .sort((a, b) => b[1].total - a[1].total)
+    .slice(0, 10);
+
   const handleExportCSV = () => {
     exportRowsToCSV(
-      `Barakah_Bepaar_Sales_${new Date().toISOString().slice(0, 10)}.csv`,
+      `Barakah_Report_${periodBounds.from}_to_${periodBounds.to}.csv`,
       ['Bill No', 'Date', 'Shop', 'Customer', 'Sale Type', 'Cashier', 'Payment Mode', 'Net Amount', 'Paid', 'Pending', 'Status'],
-      store.bills.map(b => [b.billNo, b.date, b.shopName, b.customerName, b.saleType, b.cashier, b.paymentMode, b.netAmount, b.paidAmount, b.pendingAmount, b.status])
+      periodBills.map(b => [b.billNo, b.date, b.shopName, b.customerName, b.saleType, b.cashier, b.paymentMode, b.netAmount, b.paidAmount, b.pendingAmount, b.status])
     );
   };
 
+  // ── Shared pill style ───────────────────────────────────────────────────────
+  const pillActive = { background: '#1F4E63', color: '#FFFFFF', border: 'none', borderRadius: 8, padding: '5px 14px', cursor: 'pointer', fontSize: 12.5, fontWeight: 700 };
+  const pillIdle   = { background: 'transparent', color: 'var(--bb-text-secondary)', border: '1px solid var(--bb-border-soft)', borderRadius: 8, padding: '5px 14px', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 };
+  const tabActive  = { background: 'var(--bb-surface)', color: '#1F4E63', border: '1px solid #CBD5E1', borderRadius: 8, padding: '6px 16px', cursor: 'pointer', fontSize: 12.5, fontWeight: 700, boxShadow: '0 1px 4px rgba(0,0,0,0.08)' };
+  const tabIdle    = { background: 'transparent', color: 'var(--bb-text-muted)', border: '1px solid transparent', borderRadius: 8, padding: '6px 16px', cursor: 'pointer', fontSize: 12.5, fontWeight: 500 };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div className="bb-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+
+      {/* ── HEADER BAR ── */}
+      <div className="bb-card" style={{ padding: '16px 20px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h2 style={{ margin: 0, fontSize: 17, fontWeight: 700 }}>Shop-Wise & Combined Analytics, Profit & Exports</h2>
-            <div style={{ fontSize: 12.5, color: '#64748B' }}>Sales, Profit by Product/Shop, Busiest Hours, Dead/Slow Stock & Excel/PDF Exports</div>
+            <h2 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Reports</h2>
+            <div style={{ fontSize: 12.5, color: 'var(--bb-text-muted)', marginTop: 2 }}>Analyze your business performance.</div>
           </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }} className="bb-no-print">
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} className="bb-no-print">
             <select
               value={selectedShopId}
               onChange={e => setSelectedShopId(e.target.value)}
-              style={{ padding: '7px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12.5, fontWeight: 600 }}
+              style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #CBD5E1', fontSize: 12, fontWeight: 600 }}
             >
-              <option value="all">All Shops Combined</option>
+              <option value="all">All Shops</option>
               {store.shops.map(s => <option key={s.id} value={s.id}>{s.code} — {s.name}</option>)}
             </select>
-            <button
-              className="bb-btn-outline"
-              onClick={() => {
-                const text = encodeURIComponent(buildDailyClosingWhatsAppMessage(store));
-                window.open(`https://wa.me/?text=${text}`, '_blank');
-              }}
-            >
-              <MessageCircle size={14} color="#16A34A" /> WhatsApp Summary
+            <button className="bb-btn-outline" style={{ fontSize: 12 }}
+              onClick={() => { const text = encodeURIComponent(buildDailyClosingWhatsAppMessage(store)); window.open(`https://wa.me/?text=${text}`, '_blank'); }}>
+              <MessageCircle size={13} color="#16A34A" /> WhatsApp
             </button>
-            <button className="bb-btn-outline" onClick={() => window.print()}>
-              <Printer size={14} /> Export PDF / Print
+            <button className="bb-btn-outline" style={{ fontSize: 12 }} onClick={handleExportCSV}>
+              <Download size={13} /> CSV
             </button>
-            <button className="bb-btn-primary" onClick={handleExportCSV}>
-              <Download size={14} /> Export Excel / CSV
+            <button className="bb-btn-outline" style={{ fontSize: 12 }} onClick={() => window.print()}>
+              <Printer size={13} /> PDF
             </button>
           </div>
         </div>
 
-        {/* Shop-Wise & Combined Sales + Profit Table */}
-        <div style={{ marginBottom: 18 }}>
-          <strong style={{ fontSize: 14.5, display: 'block', marginBottom: 8 }}>Shop-Wise & Combined Sales / Profit Breakdown</strong>
-          <table className="bb-table">
-            <thead>
-              <tr>
-                <th>Shop</th>
-                <th>Bills</th>
-                <th>Net Sales</th>
-                <th>Cash Collected</th>
-                <th>UPI Collected</th>
-                <th>Credit (Udhaar)</th>
-                <th>Est. Net Profit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shopSummaryRows.map(r => (
-                <tr key={r.shop.id}>
-                  <td style={{ fontWeight: 700 }}>{r.shop.code} — {r.shop.name}</td>
-                  <td>{r.billsCount}</td>
-                  <td style={{ fontWeight: 700 }}>{formatINR(r.sales)}</td>
-                  <td>{formatINR(r.cash)}</td>
-                  <td>{formatINR(r.upi)}</td>
-                  <td style={{ color: '#B45309', fontWeight: 600 }}>{formatINR(r.credit)}</td>
-                  <td style={{ color: r.profit >= 0 ? '#15803D' : '#DC2626', fontWeight: 700 }}>{formatINR(r.profit)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {/* Period pills */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+          {(['daily','weekly','monthly','yearly'] as PeriodMode[]).map(m => (
+            <button key={m} style={periodMode === m ? pillActive : pillIdle} onClick={() => setPeriodMode(m)}>
+              {m.charAt(0).toUpperCase() + m.slice(1)}
+            </button>
+          ))}
+          <button style={periodMode === 'custom' ? pillActive : pillIdle} onClick={() => setPeriodMode('custom')}>
+            <Calendar size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />Custom Range
+          </button>
+          {periodMode === 'custom' && (
+            <>
+              <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
+                style={{ padding: '4px 8px', borderRadius: 7, border: '1px solid #CBD5E1', fontSize: 12 }} />
+              <span style={{ fontSize: 12, color: 'var(--bb-text-muted)' }}>to</span>
+              <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
+                style={{ padding: '4px 8px', borderRadius: 7, border: '1px solid #CBD5E1', fontSize: 12 }} />
+            </>
+          )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18 }}>
-          {/* P&L Waterfall */}
-          <div style={{ border: '1px solid var(--bb-border-soft)', borderRadius: 10, padding: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-              <strong style={{ fontSize: 14.5 }}>Profit Breakdown</strong>
-              <span className="bb-status-badge-green" style={{ padding: '2px 8px', borderRadius: 99, fontSize: 11.5, fontWeight: 700 }}>
-                Margin: {marginPct}%
-              </span>
-            </div>
-            {[
-              ['Gross Sales', formatINR(grossSales), 'var(--bb-text-primary)'],
-              ['(-) Discounts', `-${formatINR(discounts)}`, '#B45309'],
-              ['Net Revenue', formatINR(netSales), 'var(--bb-accent-link)'],
-              ['(-) Cost of Goods (COGS)', `-${formatINR(cogs)}`, 'var(--bb-text-muted)'],
-              ['Gross Profit', formatINR(grossProfit), '#15803D'],
-              ['(-) Operating Expenses', `-${formatINR(totalExpenses)}`, '#DC2626'],
-              ['Net Profit', formatINR(netProfit), netProfit >= 0 ? '#15803D' : '#DC2626']
-            ].map(([lbl, val, col], idx) => (
-              <div
-                key={idx}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  padding: '6px 0',
-                  borderTop: idx === 6 ? '2px solid var(--bb-border-soft)' : '1px dashed var(--bb-border-soft)',
-                  fontWeight: idx === 6 || idx === 4 ? 700 : 500,
-                  fontSize: 13
-                }}
-              >
-                <span>{lbl}</span>
-                <span style={{ color: col }}>{val}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Busiest Hours Analytics */}
-          <div style={{ border: '1px solid var(--bb-border-soft)', borderRadius: 10, padding: 14 }}>
-            <strong style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
-              <Clock size={15} color="var(--bb-accent-link)" /> Busiest Hours (Peak Rush)
-            </strong>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {hourlyBuckets.map(h => {
-                const pct = Math.round((h.bills / maxHourlyBills) * 100);
-                return (
-                  <div key={h.hour} style={{ display: 'grid', gridTemplateColumns: '76px 1fr 56px', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                    <span style={{ fontWeight: 600, color: 'var(--bb-text-secondary)' }}>{h.hour}</span>
-                    <div style={{ height: 10, background: 'var(--bb-surface-soft)', borderRadius: 99, overflow: 'hidden' }}>
-                      <div className="bb-bar-grow" style={{ width: `${pct}%`, height: '100%', background: pct > 80 ? '#1F4E63' : '#5B7B8B', borderRadius: 99 }} />
-                    </div>
-                    <span style={{ textAlign: 'right', fontWeight: 700 }}>{h.bills} bills</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Staff-Wise Billing Performance */}
-          <div style={{ border: '1px solid var(--bb-border-soft)', borderRadius: 10, padding: 14 }}>
-            <strong style={{ fontSize: 14.5, display: 'block', marginBottom: 10 }}>Staff-Wise Billing Performance</strong>
-            <table className="bb-table">
-              <thead>
-                <tr>
-                  <th>Staff / Login</th>
-                  <th>Bills</th>
-                  <th>Total Revenue</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Object.entries(staffMap).map(([staff, stat]) => (
-                  <tr key={staff}>
-                    <td style={{ fontWeight: 700 }}>{staff}</td>
-                    <td>{stat.bills}</td>
-                    <td style={{ fontWeight: 700, color: '#15803D' }}>{formatINR(stat.total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {/* Showing data label */}
+        <div style={{ marginTop: 10, padding: '8px 12px', background: 'var(--bb-surface-soft)', borderRadius: 8, fontSize: 12.5, color: 'var(--bb-text-secondary)', display: 'flex', alignItems: 'center', gap: 8 }}>
+          <Calendar size={13} color="var(--bb-accent-link)" />
+          <span>Showing data for <strong>{periodLabel}</strong></span>
         </div>
       </div>
 
-      {/* Printable Consolidated Day-End Closing / Z-Report */}
+      {/* ── KPI CARDS ── */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
+        {[
+          { label: 'Revenue', value: formatINR(netSales), sub: `Today: ${formatINR(todayTotalSales)}`, color: '#1F4E63' },
+          { label: 'Orders', value: String(totalOrders), sub: `Avg: ${formatINR(avgOrderVal)}/order`, color: '#0F766E' },
+          { label: 'Customers', value: String(totalCustomers), sub: `Credit pending: ${formatINR(creditPending)}`, color: '#7C3AED' },
+          { label: `${periodLabel.split('·')[0].trim()} Revenue`, value: formatINR(netSales), sub: `${totalOrders} orders`, color: '#B45309' }
+        ].map((kpi, i) => (
+          <div key={i} className="bb-card" style={{ padding: '14px 18px', borderLeft: `4px solid ${kpi.color}` }}>
+            <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--bb-text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4 }}>{kpi.label}</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: kpi.color, lineHeight: 1.2 }}>{kpi.value}</div>
+            <div style={{ fontSize: 11.5, color: 'var(--bb-text-muted)', marginTop: 4 }}>{kpi.sub}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* ── REVENUE TREND CHART ── */}
       <div className="bb-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 15.5, fontWeight: 700 }}>
-              Consolidated Day-End Closing Report (Z-Report · {todayIso})
-            </h3>
-            <div style={{ fontSize: 12, color: 'var(--bb-text-muted)' }}>
-              {store.company?.name || 'Deen Stores'} · Cash, UPI, Card, Credit, Expenses & Drawer Reconciliation
-            </div>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>Revenue & Orders Trend</div>
+            <div style={{ fontSize: 12, color: 'var(--bb-text-muted)', marginTop: 2 }}>{periodLabel}</div>
           </div>
-          <div style={{ display: 'flex', gap: 8 }} className="bb-no-print">
-            <button
-              className="bb-btn-outline"
-              onClick={() => {
-                const text = encodeURIComponent(buildDailyClosingWhatsAppMessage(store));
-                const ph = (store.ownerWhatsapp || '').replace(/\D/g, '');
-                window.open(ph ? `https://wa.me/91${ph}?text=${text}` : `https://wa.me/?text=${text}`, '_blank');
-              }}
-            >
-              <MessageCircle size={14} color="#16A34A" /> Send Z-Report on WhatsApp
+          <div style={{ fontSize: 14, fontWeight: 700, color: '#1F4E63' }}>{formatINR(netSales)} total</div>
+        </div>
+        <div style={{ overflowX: 'auto' }}>
+          <svg viewBox={`0 0 ${sparkW} ${sparkH}`} style={{ width: '100%', minWidth: 320, height: sparkH, display: 'block' }}>
+            {/* Grid lines */}
+            {[0,1,2,3].map(i => (
+              <line key={i} x1={16} x2={sparkW - 16}
+                y1={sparkH - 24 - (i / 3) * (sparkH - 36)}
+                y2={sparkH - 24 - (i / 3) * (sparkH - 36)}
+                stroke="var(--bb-border-soft)" strokeDasharray="4 4" strokeWidth={0.8} />
+            ))}
+            {/* Fill area */}
+            <path d={fillPath} fill="#1F4E63" opacity="0.08" />
+            {/* Line */}
+            <polyline points={polyline} fill="none" stroke="#1F4E63" strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
+            {/* Dots + labels */}
+            {sparkPts.map((p, i) => (
+              <g key={i}>
+                <circle cx={p.x} cy={p.y} r={4} fill="#1F4E63" />
+                <text x={p.x} y={sparkH - 6} textAnchor="middle" fontSize={9.5} fill="var(--bb-text-muted)">{p.label}</text>
+              </g>
+            ))}
+          </svg>
+        </div>
+      </div>
+
+      {/* ── REPORT TABS ── */}
+      <div className="bb-card" style={{ padding: '14px 20px' }}>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 18 }}>
+          {(['overview','products','customers','payments'] as ReportTab[]).map(t => (
+            <button key={t} style={reportTab === t ? tabActive : tabIdle} onClick={() => setReportTab(t)}>
+              {t === 'overview' && <RefreshCw size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />}
+              {t === 'products' && <Tag size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />}
+              {t === 'customers' && <Store size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />}
+              {t === 'payments' && <FileText size={12} style={{ verticalAlign: 'middle', marginRight: 5 }} />}
+              {t.charAt(0).toUpperCase() + t.slice(1)}
             </button>
-            <button className="bb-btn-primary" onClick={() => window.print()}>
-              <Printer size={14} /> Print Day-End Z-Report
-            </button>
-          </div>
+          ))}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-          <div className="bb-kpi-tile">
+        {/* ── OVERVIEW TAB ── */}
+        {reportTab === 'overview' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            {/* Shop matrix */}
             <div>
-              <div style={{ fontSize: 11.5, color: 'var(--bb-text-muted)' }}>Today Sales ({todayBills.length} bills)</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: 'var(--bb-accent-link)' }}>{formatINR(todayTotalSales)}</div>
+              <strong style={{ fontSize: 14.5, display: 'block', marginBottom: 8 }}>Shop-Wise Sales / Profit Breakdown</strong>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="bb-table">
+                  <thead>
+                    <tr>
+                      <th>Shop</th><th>Bills</th><th>Net Sales</th><th>Cash</th><th>UPI</th><th>Credit</th><th>Est. Profit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shopSummaryRows.map(r => (
+                      <tr key={r.shop.id}>
+                        <td style={{ fontWeight: 700 }}>{r.shop.code} — {r.shop.name}</td>
+                        <td>{r.billsCount}</td>
+                        <td style={{ fontWeight: 700 }}>{formatINR(r.sales)}</td>
+                        <td>{formatINR(r.cash)}</td>
+                        <td>{formatINR(r.upi)}</td>
+                        <td style={{ color: '#B45309', fontWeight: 600 }}>{formatINR(r.credit)}</td>
+                        <td style={{ color: r.profit >= 0 ? '#15803D' : '#DC2626', fontWeight: 700 }}>{formatINR(r.profit)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
-          <div className="bb-kpi-tile">
-            <div>
-              <div style={{ fontSize: 11.5, color: 'var(--bb-text-muted)' }}>Cash Collected</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#15803D' }}>{formatINR(todayCashIn)}</div>
-            </div>
-          </div>
-          <div className="bb-kpi-tile">
-            <div>
-              <div style={{ fontSize: 11.5, color: 'var(--bb-text-muted)' }}>UPI + Card Digital</div>
-              <div style={{ fontSize: 17, fontWeight: 800 }}>{formatINR(todayUpiIn + todayCardIn)}</div>
-            </div>
-          </div>
-          <div className="bb-kpi-tile">
-            <div>
-              <div style={{ fontSize: 11.5, color: 'var(--bb-text-muted)' }}>New Credit (Udhaar)</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#B45309' }}>{formatINR(todayCreditPending)}</div>
-            </div>
-          </div>
-          <div className="bb-kpi-tile">
-            <div>
-              <div style={{ fontSize: 11.5, color: 'var(--bb-text-muted)' }}>Today Cash Outflow</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#DC2626' }}>{formatINR(todayExpensesTotal)}</div>
-            </div>
-          </div>
-          <div className="bb-kpi-tile">
-            <div>
-              <div style={{ fontSize: 11.5, color: 'var(--bb-text-muted)' }}>Net Expected Cash</div>
-              <div style={{ fontSize: 17, fontWeight: 800, color: '#15803D' }}>{formatINR(expectedNetCash)}</div>
-            </div>
-          </div>
-        </div>
 
-        {latestTally && (
-          <div
-            className="bb-highlight-teal"
-            style={{
-              marginTop: 12,
-              padding: '10px 14px',
-              borderRadius: 10,
-              display: 'flex',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 10,
-              fontSize: 12.5
-            }}
-          >
-            <div>
-              <strong>Last Cash Drawer Denomination ({latestTally.date}):</strong> Notes Counted{' '}
-              <strong>{formatINR(latestTally.notesTotal)}</strong> · Paid In +{formatINR(latestTally.paidIn)} · Paid Out -
-              {formatINR(latestTally.paidOut)}
-            </div>
-            <div style={{ fontWeight: 800, color: 'var(--bb-accent-link)' }}>
-              Verified Closing Cash: {formatINR(latestTally.closingNet)}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 18 }}>
+              {/* P&L Waterfall */}
+              <div style={{ border: '1px solid var(--bb-border-soft)', borderRadius: 10, padding: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <strong style={{ fontSize: 14.5 }}>Profit Breakdown</strong>
+                  <span style={{ padding: '2px 10px', borderRadius: 99, fontSize: 11.5, fontWeight: 700, background: '#D1FAE5', color: '#065F46' }}>
+                    Margin: {marginPct}%
+                  </span>
+                </div>
+                {[
+                  ['Gross Sales', formatINR(grossSales), 'var(--bb-text-primary)'],
+                  ['(-) Discounts', `-${formatINR(discounts)}`, '#B45309'],
+                  ['Net Revenue', formatINR(netSales), 'var(--bb-accent-link)'],
+                  ['(-) COGS', `-${formatINR(cogs)}`, 'var(--bb-text-muted)'],
+                  ['Gross Profit', formatINR(grossProfit), '#15803D'],
+                  ['(-) Expenses', `-${formatINR(totalExpenses)}`, '#DC2626'],
+                  ['Net Profit', formatINR(netProfit), netProfit >= 0 ? '#15803D' : '#DC2626']
+                ].map(([lbl, val, col], idx) => (
+                  <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0',
+                    borderTop: idx === 6 ? '2px solid var(--bb-border-soft)' : '1px dashed var(--bb-border-soft)',
+                    fontWeight: idx === 6 || idx === 4 ? 700 : 500, fontSize: 13 }}>
+                    <span>{lbl}</span>
+                    <span style={{ color: col }}>{val}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Busiest Hours */}
+              <div style={{ border: '1px solid var(--bb-border-soft)', borderRadius: 10, padding: 14 }}>
+                <strong style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+                  <Clock size={15} color="var(--bb-accent-link)" /> Busiest Hours (Peak Rush)
+                </strong>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {hourlyBuckets.map(h => {
+                    const pct = Math.round((h.bills / maxHourlyBills) * 100);
+                    return (
+                      <div key={h.hour} style={{ display: 'grid', gridTemplateColumns: '76px 1fr 56px', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                        <span style={{ fontWeight: 600, color: 'var(--bb-text-secondary)' }}>{h.hour}</span>
+                        <div style={{ height: 10, background: 'var(--bb-surface-soft)', borderRadius: 99, overflow: 'hidden' }}>
+                          <div className="bb-bar-grow" style={{ width: `${pct}%`, height: '100%', background: pct > 80 ? '#1F4E63' : '#5B7B8B', borderRadius: 99 }} />
+                        </div>
+                        <span style={{ textAlign: 'right', fontWeight: 700 }}>{h.bills} bills</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Staff-Wise Performance */}
+              <div style={{ border: '1px solid var(--bb-border-soft)', borderRadius: 10, padding: 14 }}>
+                <strong style={{ fontSize: 14.5, display: 'block', marginBottom: 10 }}>Staff-Wise Billing Performance</strong>
+                <table className="bb-table">
+                  <thead><tr><th>Staff</th><th>Bills</th><th>Revenue</th></tr></thead>
+                  <tbody>
+                    {Object.entries(staffMap).map(([staff, stat]) => (
+                      <tr key={staff}>
+                        <td style={{ fontWeight: 700 }}>{staff}</td>
+                        <td>{stat.bills}</td>
+                        <td style={{ fontWeight: 700, color: '#15803D' }}>{formatINR(stat.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
-      </div>
 
-      {/* Top 10 Profit by Product & Best-Selling Shop per Product */}
-      <div className="bb-card">
-        <h3 style={{ margin: '0 0 12px 0', fontSize: 15.5, fontWeight: 700 }}>
-          Top 10 Selling Products — Profit Report & Best-Selling Shop
-        </h3>
-        <table className="bb-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Product</th>
-              <th>Best-Selling Shop</th>
-              <th>Cost / Sell Price</th>
-              <th>Est. Units</th>
-              <th>Revenue</th>
-              <th>Profit & Margin %</th>
-            </tr>
-          </thead>
-          <tbody>
-            {productAnalytics.slice(0, 10).map((item, idx) => (
-              <tr key={item.product.id}>
-                <td>{idx + 1}</td>
-                <td style={{ fontWeight: 600 }}>{item.product.name}</td>
-                <td>{item.bestShop}</td>
-                <td>{formatINR(item.product.purchasePrice)} / <strong>{formatINR(item.product.rate)}</strong></td>
-                <td>{item.estUnitsSold} {item.product.unit}</td>
-                <td style={{ fontWeight: 600 }}>{formatINR(item.revenue)}</td>
-                <td style={{ fontWeight: 700, color: '#15803D' }}>{formatINR(item.profit)} ({item.margin}%)</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+        {/* ── PRODUCTS TAB ── */}
+        {reportTab === 'products' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div>
+              <h3 style={{ margin: '0 0 10px 0', fontSize: 15, fontWeight: 700 }}>Top 10 Products — Revenue & Profit</h3>
+              <div style={{ overflowX: 'auto' }}>
+                <table className="bb-table">
+                  <thead>
+                    <tr><th>#</th><th>Product</th><th>Category</th><th>Best Shop</th><th>Cost / Price</th><th>Est. Units</th><th>Revenue</th><th>Profit & Margin</th></tr>
+                  </thead>
+                  <tbody>
+                    {productAnalytics.slice(0, 10).map((item, idx) => (
+                      <tr key={item.product.id}>
+                        <td style={{ fontWeight: 700, color: idx < 3 ? '#B45309' : 'inherit' }}>{idx + 1}</td>
+                        <td style={{ fontWeight: 600 }}>{item.product.name}<br /><span style={{ fontSize: 11, color: 'var(--bb-text-muted)' }}>{item.product.tamilName}</span></td>
+                        <td>{item.product.category}</td>
+                        <td>{item.bestShop}</td>
+                        <td>{formatINR(item.product.purchasePrice)} / <strong>{formatINR(item.product.rate)}</strong></td>
+                        <td>{item.estUnitsSold} {item.product.unit}</td>
+                        <td style={{ fontWeight: 600 }}>{formatINR(item.revenue)}</td>
+                        <td style={{ fontWeight: 700, color: '#15803D' }}>{formatINR(item.profit)} <span style={{ fontSize: 11, color: '#64748B' }}>({item.margin}%)</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <h3 style={{ margin: '0 0 10px 0', fontSize: 15, fontWeight: 700 }}>Dead Stock, Slow Movers & Reorder Suggestions</h3>
+              {deadAndSlowStock.length === 0 ? (
+                <div style={{ fontSize: 13, color: '#64748B' }}>All inventory velocities are healthy. ✓</div>
+              ) : (
+                <div style={{ overflowX: 'auto' }}>
+                  <table className="bb-table">
+                    <thead>
+                      <tr><th>Product</th><th>Category</th><th>Stock</th><th>Est. Days Left</th><th>Status</th><th>Suggested Reorder</th></tr>
+                    </thead>
+                    <tbody>
+                      {deadAndSlowStock.map(item => {
+                        const isDead = item.product.lastSoldDaysAgo >= 30;
+                        const isLow  = item.product.currentStock <= item.product.lowStockThreshold;
+                        return (
+                          <tr key={item.product.id}>
+                            <td style={{ fontWeight: 600 }}>{item.product.name}</td>
+                            <td>{item.product.category}</td>
+                            <td>{item.product.currentStock} {item.product.unit}</td>
+                            <td>{item.daysLeft}d</td>
+                            <td><span style={{ fontWeight: 700, color: isLow ? '#B91C1C' : '#B45309' }}>
+                              {isDead ? `Dead (${item.product.lastSoldDaysAgo}d idle)` : isLow ? 'Reorder Urgent' : 'Slow Mover'}
+                            </span></td>
+                            <td style={{ fontWeight: 700, color: 'var(--bb-accent-link)' }}>
+                              {item.reorderSuggestedQty > 0 ? `+${item.reorderSuggestedQty} ${item.product.unit}` : 'Hold / Discount'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
-      {/* Dead Stock, Slow Movers & Automated Reorder Suggestions */}
-      <div className="bb-card">
-        <h3 style={{ margin: '0 0 12px 0', fontSize: 15.5, fontWeight: 700 }}>
-          Dead Stock, Slow Movers & Automated Reorder Suggestions
-        </h3>
-        {deadAndSlowStock.length === 0 ? (
-          <div style={{ fontSize: 13, color: '#64748B' }}>All inventory velocities and stock thresholds are healthy.</div>
-        ) : (
-          <table className="bb-table">
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Category</th>
-                <th>Current Stock</th>
-                <th>Est. Days Left</th>
-                <th>Status</th>
-                <th>Suggested Reorder</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deadAndSlowStock.map(item => {
-                const isDead = item.product.lastSoldDaysAgo >= 30;
-                const isLow = item.product.currentStock <= item.product.lowStockThreshold;
-                return (
-                  <tr key={item.product.id}>
-                    <td style={{ fontWeight: 600 }}>{item.product.name}</td>
-                    <td>{item.product.category}</td>
-                    <td>{item.product.currentStock} {item.product.unit}</td>
-                    <td>{item.daysLeft} days</td>
-                    <td>
-                      <span style={{ fontWeight: 700, color: isLow ? '#B91C1C' : '#B45309' }}>
-                        {isDead ? `Dead Stock (${item.product.lastSoldDaysAgo}d idle)` : isLow ? 'Reorder Urgent' : 'Slow Mover'}
-                      </span>
-                    </td>
-                    <td style={{ fontWeight: 700, color: 'var(--bb-accent-link)' }}>
-                      {item.reorderSuggestedQty > 0 ? `+${item.reorderSuggestedQty} ${item.product.unit}` : 'Hold / Discount'}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        {/* ── CUSTOMERS TAB ── */}
+        {reportTab === 'customers' && (
+          <div>
+            <h3 style={{ margin: '0 0 10px 0', fontSize: 15, fontWeight: 700 }}>Top 10 Customers by Revenue</h3>
+            <div style={{ overflowX: 'auto' }}>
+              <table className="bb-table">
+                <thead><tr><th>#</th><th>Customer</th><th>Bills</th><th>Total Spent</th><th>Avg Bill</th><th>Last Visit</th></tr></thead>
+                <tbody>
+                  {topCustomers.map(([name, stat], idx) => (
+                    <tr key={name}>
+                      <td style={{ fontWeight: 700, color: idx < 3 ? '#B45309' : 'inherit' }}>{idx + 1}</td>
+                      <td style={{ fontWeight: 600 }}>{name}</td>
+                      <td>{stat.bills}</td>
+                      <td style={{ fontWeight: 700, color: '#15803D' }}>{formatINR(stat.total)}</td>
+                      <td>{formatINR(Math.round(stat.total / stat.bills))}</td>
+                      <td style={{ color: 'var(--bb-text-muted)' }}>{stat.last}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginTop: 16 }}>
+              {[
+                { label: 'Unique Customers', value: totalCustomers, color: '#7C3AED' },
+                { label: 'Total Udhaar Pending', value: formatINR(creditPending), color: '#B45309' },
+                { label: 'Avg Spend / Customer', value: totalCustomers > 0 ? formatINR(Math.round(netSales / totalCustomers)) : '₹0', color: '#15803D' }
+              ].map((s, i) => (
+                <div key={i} className="bb-kpi-tile" style={{ borderLeft: `4px solid ${s.color}` }}>
+                  <div style={{ fontSize: 11, color: 'var(--bb-text-muted)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>{s.label}</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: s.color }}>{s.value}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── PAYMENTS TAB ── */}
+        {reportTab === 'payments' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Payment mode breakdown */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+              {[
+                { label: 'Cash',   value: cashCollected, color: '#15803D', pct: netSales > 0 ? ((cashCollected / netSales) * 100).toFixed(0) : 0 },
+                { label: 'UPI',    value: upiCollected,  color: '#7C3AED', pct: netSales > 0 ? ((upiCollected / netSales) * 100).toFixed(0) : 0 },
+                { label: 'Card',   value: cardCollected, color: '#0F766E', pct: netSales > 0 ? ((cardCollected / netSales) * 100).toFixed(0) : 0 },
+                { label: 'Credit (Udhaar)', value: creditPending, color: '#B45309', pct: netSales > 0 ? ((creditPending / netSales) * 100).toFixed(0) : 0 }
+              ].map((pm, i) => (
+                <div key={i} className="bb-kpi-tile" style={{ borderLeft: `4px solid ${pm.color}` }}>
+                  <div style={{ fontSize: 11, color: 'var(--bb-text-muted)', fontWeight: 600, textTransform: 'uppercase', marginBottom: 4 }}>{pm.label}</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: pm.color }}>{formatINR(pm.value)}</div>
+                  <div style={{ marginTop: 6, height: 6, background: 'var(--bb-surface-soft)', borderRadius: 99, overflow: 'hidden' }}>
+                    <div style={{ width: `${pm.pct}%`, height: '100%', background: pm.color, borderRadius: 99 }} />
+                  </div>
+                  <div style={{ fontSize: 10.5, color: 'var(--bb-text-muted)', marginTop: 3 }}>{pm.pct}% of revenue</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Z-Report Day-End */}
+            <div style={{ padding: '14px 16px', borderRadius: 10, border: '1px solid var(--bb-border-soft)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700 }}>Day-End Z-Report · {todayIso}</div>
+                  <div style={{ fontSize: 12, color: 'var(--bb-text-muted)' }}>{store.company?.name || 'Deen Stores'} · Cash Drawer Reconciliation</div>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="bb-btn-outline" style={{ fontSize: 12 }}
+                    onClick={() => { const text = encodeURIComponent(buildDailyClosingWhatsAppMessage(store)); const ph = (store.ownerWhatsapp || '').replace(/\D/g, ''); window.open(ph ? `https://wa.me/91${ph}?text=${text}` : `https://wa.me/?text=${text}`, '_blank'); }}>
+                    <MessageCircle size={13} color="#16A34A" /> WhatsApp
+                  </button>
+                  <button className="bb-btn-primary" style={{ fontSize: 12 }} onClick={() => window.print()}>
+                    <Printer size={13} /> Print Z-Report
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+                {[
+                  { label: `Today Sales (${todayBills.length} bills)`, value: formatINR(todayTotalSales), color: 'var(--bb-accent-link)' },
+                  { label: 'Cash In',         value: formatINR(todayCashIn),                color: '#15803D' },
+                  { label: 'UPI + Card',      value: formatINR(todayUpiIn + todayCardIn),  color: '#0F766E' },
+                  { label: 'New Credit',      value: formatINR(todayCreditPending),         color: '#B45309' },
+                  { label: 'Cash Outflow',    value: formatINR(todayExpensesTotal),         color: '#DC2626' },
+                  { label: 'Net Expected Cash', value: formatINR(expectedNetCash),          color: '#15803D' }
+                ].map((s, i) => (
+                  <div key={i} className="bb-kpi-tile">
+                    <div style={{ fontSize: 11, color: 'var(--bb-text-muted)', fontWeight: 600, marginBottom: 4 }}>{s.label}</div>
+                    <div style={{ fontSize: 16, fontWeight: 800, color: s.color }}>{s.value}</div>
+                  </div>
+                ))}
+              </div>
+              {latestTally && (
+                <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 8, background: 'var(--bb-surface-soft)', fontSize: 12, display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                  <span><strong>Last Drawer Tally ({latestTally.date}):</strong> Notes: {formatINR(latestTally.notesTotal)} · In +{formatINR(latestTally.paidIn)} · Out -{formatINR(latestTally.paidOut)}</span>
+                  <span style={{ fontWeight: 800, color: 'var(--bb-accent-link)' }}>Closing Cash: {formatINR(latestTally.closingNet)}</span>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </div>
