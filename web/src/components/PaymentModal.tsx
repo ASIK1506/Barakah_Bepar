@@ -17,13 +17,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   onConfirmPayment,
   isEnglish = true
 }) => {
-  const [tenderMode, setTenderMode] = useState<'CASH' | 'CARD' | 'SODEXHO' | 'CHQ/DD' | 'CREDIT'>('CASH');
+  const [tenderMode, setTenderMode] = useState<'CARD' | 'SODEXHO' | 'CHQ/DD' | 'CREDIT'>('CARD');
   const [paidCash, setPaidCash] = useState<string>(netAmount.toFixed(2));
   const [cardNumber, setCardNumber] = useState('');
   const [cardBank, setCardBank] = useState('');
   const [cardSurcharge, setCardSurcharge] = useState('0.0');
 
-  // Sodexho denominations (Slide 36)
+  // Sodexho denominations (Slide 36 / Image 5)
   const SODEXHO_DENOMS = [5, 10, 20, 30, 50, 100, 150, 500];
   const [coupons, setCoupons] = useState<{ [denom: number]: number }>({
     5: 0, 10: 0, 20: 0, 30: 0, 50: 0, 100: 0, 150: 0, 500: 0
@@ -32,14 +32,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setPaidCash(netAmount.toFixed(2));
+      setTenderMode('CARD');
     }
   }, [isOpen, netAmount]);
 
   if (!isOpen) return null;
 
   const totalCoupons = Object.entries(coupons).reduce((sum, [d, count]) => sum + (Number(d) * (count || 0)), 0);
-  const paidVal = parseFloat(paidCash) || 0;
-  const changeDue = Math.max(0, paidVal - netAmount);
   const surchargePercent = parseFloat(cardSurcharge) || 0;
   const surchargeAmt = (netAmount * surchargePercent) / 100;
   const cardTotal = netAmount + surchargeAmt;
@@ -51,14 +50,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
   const handleConfirm = () => {
     let payment: PaymentDetails;
-    if (tenderMode === 'CASH') {
-      payment = {
-        mode: 'CASH',
-        amount: netAmount,
-        paidAmount: paidVal,
-        changeAmount: changeDue
-      };
-    } else if (tenderMode === 'CARD') {
+    if (tenderMode === 'CARD') {
       payment = {
         mode: 'CARD',
         amount: cardTotal,
@@ -80,8 +72,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
       payment = {
         mode: tenderMode,
         amount: netAmount,
-        paidAmount: netAmount,
-        changeAmount: 0
+        paidAmount: parseFloat(paidCash) || netAmount,
+        changeAmount: Math.max(0, (parseFloat(paidCash) || netAmount) - netAmount)
       };
     }
     onConfirmPayment(payment);
@@ -90,23 +82,20 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   return (
     <div className="win-modal-overlay">
       <div className="win-modal-window" style={{ width: 580 }}>
-        {/* Title Bar matching Slide 36 */}
+        {/* Title Bar matching Slide 36 / Image 5 */}
         <div className="win-modal-titlebar">
           <span>{isEnglish ? 'CARD/SODEXHO/CHEQUE/OTHERS' : 'கார்டு / சோடெக்சோ / காசோலை / மற்றவை'}</span>
           <button className="win-control-btn" style={{ color: '#B91C1C' }} onClick={onClose}>✕</button>
         </div>
 
         <div style={{ padding: 10, background: '#ECE9D8' }}>
-          {/* Radio Group matching Slide 36 */}
+          {/* Radio Group matching Image 5 */}
           <fieldset style={{ border: '1px solid #808080', padding: '6px 8px', marginBottom: 8 }}>
             <legend style={{ color: '#000080', fontWeight: 'bold', fontSize: 11 }}>
               {isEnglish ? 'CARD/SODEXHO/CHEQUE/OTHERS' : 'பணம் செலுத்தும் முறை'}
             </legend>
 
-            <div style={{ display: 'flex', gap: 12, marginBottom: 8, fontSize: 11, fontWeight: 'bold' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
-                <input type="radio" name="tender" checked={tenderMode === 'CASH'} onChange={() => setTenderMode('CASH')} /> {isEnglish ? 'CASH' : 'ரொக்கம்'}
-              </label>
+            <div style={{ display: 'flex', gap: 16, marginBottom: 8, fontSize: 11, fontWeight: 'bold' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: 3, cursor: 'pointer' }}>
                 <input type="radio" name="tender" checked={tenderMode === 'CARD'} onChange={() => setTenderMode('CARD')} /> {isEnglish ? 'CARD' : 'கார்டு'}
               </label>
@@ -122,53 +111,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 225px', gap: 10 }}>
-              {/* LEFT SIDE: TENDER INPUTS (Pink background matching Slide 36) */}
+              {/* LEFT SIDE: TENDER INPUTS (Pink background matching Image 5) */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11 }}>
-                {tenderMode === 'CASH' ? (
-                  <>
-                    <div style={{ display: 'grid', gridTemplateColumns: '85px 1fr', alignItems: 'center' }}>
-                      <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Bill Amount' : 'பில் தொகை'}</span>
-                      <input type="text" className="win-input-classic" style={{ background: '#F8D0F0', fontWeight: 'bold' }} readOnly value={netAmount.toFixed(2)} />
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '85px 1fr', alignItems: 'center' }}>
-                      <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Cash Paid' : 'பெற்ற தொகை'}</span>
-                      <input
-                        type="number"
-                        className="win-input-barcode-yellow"
-                        style={{ fontWeight: 'bold', fontSize: 13 }}
-                        autoFocus
-                        value={paidCash}
-                        onChange={(e) => setPaidCash(e.target.value)}
-                      />
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '85px 1fr', alignItems: 'center' }}>
-                      <span style={{ color: '#CC0000', fontWeight: 'bold' }}>{isEnglish ? 'Change' : 'மீதி'}</span>
-                      <input type="text" className="win-input-classic" style={{ background: '#FFF', color: '#CC0000', fontWeight: 'bold', fontSize: 14 }} readOnly value={changeDue.toFixed(2)} />
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div style={{ display: 'grid', gridTemplateColumns: '65px 1fr', alignItems: 'center' }}>
-                      <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Number' : 'எண்'}</span>
-                      <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} />
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '65px 1fr', alignItems: 'center' }}>
-                      <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Bank' : 'வங்கி'}</span>
-                      <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} value={cardBank} onChange={(e) => setCardBank(e.target.value)} />
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '65px 95px 1fr', gap: 6, alignItems: 'center' }}>
-                      <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Amount' : 'தொகை'}</span>
-                      <input type="text" className="win-input-classic" style={{ background: '#F8D0F0', fontWeight: 'bold' }} readOnly value={netAmount.toFixed(2)} />
-                      <span style={{ color: '#800000', fontWeight: 'bold', fontSize: 10.5 }}>{isEnglish ? 'Total Amount' : 'மொத்த தொகை'}</span>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '65px 45px 45px 1fr', gap: 4, alignItems: 'center' }}>
-                      <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Card %' : 'கார்டு %'}</span>
-                      <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} value={cardSurcharge} onChange={(e) => setCardSurcharge(e.target.value)} />
-                      <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} readOnly value={surchargeAmt.toFixed(2)} />
-                      <input type="text" className="win-input-classic" style={{ background: '#F8D0F0', fontWeight: 'bold' }} readOnly value={cardTotal.toFixed(2)} />
-                    </div>
-                  </>
-                )}
+                <div style={{ display: 'grid', gridTemplateColumns: '65px 1fr', alignItems: 'center' }}>
+                  <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Number' : 'எண்'}</span>
+                  <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} autoFocus value={cardNumber} onChange={(e) => setCardNumber(e.target.value)} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '65px 1fr', alignItems: 'center' }}>
+                  <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Bank' : 'வங்கி'}</span>
+                  <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} value={cardBank} onChange={(e) => setCardBank(e.target.value)} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '65px 95px 1fr', gap: 6, alignItems: 'center' }}>
+                  <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Amount' : 'தொகை'}</span>
+                  <input type="text" className="win-input-classic" style={{ background: '#F8D0F0', fontWeight: 'bold' }} readOnly value={netAmount.toFixed(2)} />
+                  <span style={{ color: '#800000', fontWeight: 'bold', fontSize: 10.5 }}>{isEnglish ? 'Total Amount' : 'மொத்த தொகை'}</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '65px 45px 45px 1fr', gap: 4, alignItems: 'center' }}>
+                  <span style={{ color: '#800000', fontWeight: 'bold' }}>{isEnglish ? 'Card %' : 'கார்டு %'}</span>
+                  <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} value={cardSurcharge} onChange={(e) => setCardSurcharge(e.target.value)} />
+                  <input type="text" className="win-input-classic" style={{ background: '#F8D0F0' }} readOnly value={surchargeAmt.toFixed(2)} />
+                  <input type="text" className="win-input-classic" style={{ background: '#F8D0F0', fontWeight: 'bold' }} readOnly value={cardTotal.toFixed(2)} />
+                </div>
               </div>
 
               {/* RIGHT SIDE: SODEXHO DENOMINATIONS TABLE (Exact Slide 36 Table) */}
@@ -201,6 +164,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         </tr>
                       );
                     })}
+                    <tr style={{ background: '#F8D0F0' }}>
+                      <td>&nbsp;</td>
+                      <td></td>
+                      <td></td>
+                    </tr>
                     <tr style={{ fontWeight: 'bold', background: '#F8D0F0' }}>
                       <td></td>
                       <td style={{ textAlign: 'center' }}>{isEnglish ? 'Total' : 'மொத்தம்'}</td>

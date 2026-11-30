@@ -8,6 +8,9 @@ import {
   CategoryMasterScreen,
   ProductMasterScreen,
   CustomerMasterScreen,
+  SupplierMasterScreen,
+  LedgerMasterScreen,
+  BarcodeGeneratorScreen,
   DenominationScreen,
   PaidInOutScreen,
   DayEndReportScreen,
@@ -20,6 +23,8 @@ import {
 import {
   SalesReturnScreen,
   PurchaseInvoiceScreen,
+  VoucherEntryScreen,
+  RedeemPointsScreen,
   ReceiptPaymentScreen,
   StockUtilityScreen,
   ReportsScreen
@@ -130,22 +135,28 @@ export const App: React.FC = () => {
         return <SalesReturnScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
 
       case 'purchase_invoice':
-        return <PurchaseInvoiceScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+        return <PurchaseInvoiceScreen key="purchase_invoice" onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
 
       case 'purchase_return':
-        return <PurchaseInvoiceScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} isReturn />;
+        return <PurchaseInvoiceScreen key="purchase_return" onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} isReturn />;
+
+      case 'voucher_entry':
+        return <VoucherEntryScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
+      case 'redeem_points':
+        return <RedeemPointsScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
 
       case 'receipt_entry':
-        return <ReceiptPaymentScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="receipt" />;
+        return <ReceiptPaymentScreen key="receipt_entry" onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="receipt" />;
 
       case 'payment_entry':
-        return <ReceiptPaymentScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="payment" />;
+        return <ReceiptPaymentScreen key="payment_entry" onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="payment" />;
 
       case 'stock_conversion':
-        return <StockUtilityScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="conversion" />;
+        return <StockUtilityScreen key="stock_conversion" onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="conversion" />;
 
       case 'stock_update':
-        return <StockUtilityScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="update" />;
+        return <StockUtilityScreen key="stock_update" onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} mode="update" />;
 
       case 'sales_reports':
       case 'stock_reports':
@@ -164,9 +175,17 @@ export const App: React.FC = () => {
         return <PaidInOutScreen onClose={() => setActiveModule('denomination')} isEnglish={isEnglish} />;
 
       case 'supplier_master':
-      case 'tax_master':
+        return <SupplierMasterScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
+      case 'ledger_master':
+        return <LedgerMasterScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
       case 'barcode_gen':
-        return <GenericMasterUtilityScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} moduleId={activeModule} />;
+        return <BarcodeGeneratorScreen onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} />;
+
+      case 'group_master':
+      case 'tax_master':
+        return <GenericMasterUtilityScreen key={activeModule} onClose={() => setActiveModule('sales_billing')} isEnglish={isEnglish} moduleId={activeModule} />;
 
       default:
         return (

@@ -17,3 +17,8 @@ Do not include build numbers anywhere in the UI. Always consume `APP_VERSION` / 
 ## 3. Business Logic Guardrails
 - **Estimate Mode (`[x] EST`)**: Must never deduct inventory until converted into an official tax invoice and confirmed.
 - **Electron Thin-Shell & Local Bridge**: Keep Electron main process (`electron/main.cjs`) and preload (`electron/preload.cjs`) strictly isolated (`contextIsolation: true`, `nodeIntegration: false`) with all hardware/filesystem calls routed through `window.barakahFs` or the `127.0.0.1` loopback HTTP bridge.
+
+## 4. Strict Git & GitHub Push Policy
+- **Remote Repository**: `https://github.com/ASIK1506/Barakah_Bepar.git` (`origin`).
+- **Push ONLY to `asik` branch**: All pushes MUST target only the `asik` branch (`git push origin asik`). **NEVER** push to `main`, `abid`, or any other branch/tag.
+- **NEVER Push Without Explicit User Instruction**: Do **NOT** run `git push` automatically after commits, fixes, or builds. Only execute `git push origin asik` when the user explicitly tells you to push.

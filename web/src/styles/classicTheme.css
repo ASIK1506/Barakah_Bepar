@@ -279,7 +279,51 @@ body, html {
 }
 
 .win-input-classic:focus {
-  background-color: #FFFFFF;
+  background-color: #FFFFEE;
+  outline: 1px solid #316AC5;
+}
+
+.win-tab:focus, .action-btn:focus, .nav-btn:focus {
+  outline: 1px dotted #000080;
+  outline-offset: -2px;
+}
+
+.vanigam-grid-cell-input {
+  width: 100%;
+  height: 19px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-family: var(--win-font);
+  font-size: 11px;
+  font-weight: bold;
+  padding: 0 3px;
+  box-sizing: border-box;
+  outline: none;
+}
+
+.vanigam-grid-cell-input:focus {
+  background: #0000CC;
+  color: #FFFFFF;
+}
+
+table.vanigam-grid td[data-grid-cell="true"]:focus {
+  outline: 2px solid #000080;
+  outline-offset: -2px;
+  background: #DBEAFE;
+  color: #000000;
+}
+
+.win-input-barcode-yellow:focus {
+  outline: 1.5px solid #316AC5;
+}
+
+.win-btn-classic:focus,
+input[type="checkbox"]:focus,
+input[type="radio"]:focus,
+select.win-input-classic:focus {
+  outline: 1.5px solid #316AC5;
+  outline-offset: 0px;
 }
 
 /* Active Yellow Barcode Input (Pixel-Identical Vanigam #FFFF80) */
@@ -428,6 +472,18 @@ body, html {
   background-color: #FCE8FA; /* Soft classic Vanigam pink tint */
 }
 
+.vanigam-grid.vanigam-grid-white tr:nth-child(odd) td,
+.vanigam-grid.vanigam-grid-white tr:nth-child(even) td {
+  background-color: #FFFFFF;
+  border-right: 1px solid #9999CC;
+  border-bottom: 1px solid #9999CC;
+  color: #000000;
+}
+
+.vanigam-grid.vanigam-grid-white tr:hover td {
+  background-color: #E8F0FE;
+}
+
 .vanigam-grid tr.selected td {
   background-color: #000080;
   color: #FFFFFF !important;
@@ -516,11 +572,11 @@ body, html {
 }
 
 .autocomplete-table tr:nth-child(even) td {
-  background: #FFFFFF;
+  background: #FBD8FA;
 }
 
 .autocomplete-table tr:nth-child(odd) td {
-  background: #FFE4E1; /* Light misty rose / pink */
+  background: #F8C8F8; /* Classic Vanigam pink autocomplete rows */
 }
 
 .autocomplete-table tr.selected td {
