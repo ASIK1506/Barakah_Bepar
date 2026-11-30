@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SEED_PRODUCTS, SEED_CUSTOMERS } from '../data/seedData';
+import { GridNumericInput } from './GridCellInput';
 import '../styles/classicTheme.css';
 
 interface ScreenProps {
@@ -27,17 +28,41 @@ const ToolbarButton: React.FC<{
 /* ============================================================================
    1. SALES RETURN (Slide 42 / image43.jpeg)
    ============================================================================ */
+interface SalesReturnRow {
+  code: string;
+  name: string;
+  rate: number;
+  qty: number;
+  mrp: number;
+  tamil: string;
+  tax: number;
+  taxP: number;
+  val: number;
+}
+
+interface SavedSalesReturnRecord {
+  returnNo: string;
+  returnDate: string;
+  custCode: string;
+  custName: string;
+  balance: string;
+  rows: SalesReturnRow[];
+  net: number;
+}
+
 export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish }) => {
   const [tab, setTab] = useState<'info' | 'list'>('info');
   const [returnNo, setReturnNo] = useState('SR1');
-  const [returnDate] = useState(() => new Date().toLocaleDateString('en-GB'));
+  const [returnDate, setReturnDate] = useState(() => new Date().toLocaleDateString('en-GB'));
   const [custCode, setCustCode] = useState('C3');
   const [custName, setCustName] = useState('arul');
+  const [balance, setBalance] = useState('-500.00');
   const [barcode, setBarcode] = useState('');
-  const [rows, setRows] = useState([
+  const [rows, setRows] = useState<SalesReturnRow[]>([
     { code: '6311', name: 'F & L PUMP 50G', rate: 102.82, qty: 5, mrp: 106.00, tamil: 'லவ்லி பம்ப் டியுப்(15)50கி', tax: 0, taxP: 0, val: 514.10 },
     { code: '5446', name: 'FA ROLLON', rate: 125.00, qty: 1, mrp: 155.00, tamil: 'பா ரோலான்', tax: 0, taxP: 0, val: 125.00 }
   ]);
+  const [savedReturns, setSavedReturns] = useState<SavedSalesReturnRecord[]>([]);
 
   const handleCloseSafe = React.useCallback(() => {
     if (rows.length > 0 && !window.confirm(isEnglish ? 'Close Sales Return? Any unsaved items will be lost.' : 'விற்பனை திரும்பல் திரையை மூடவா? சேமிக்காதவை அழியும்.')) {
@@ -46,15 +71,67 @@ export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish })
     onClose();
   }, [rows.length, isEnglish, onClose]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') handleCloseSafe(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [handleCloseSafe]);
-
   const gross = rows.reduce((s, r) => s + r.val, 0);
   const net = Math.round(gross * 2) / 2;
   const rOff = net - gross;
+
+  const handleNewReturn = useCallback(() => {
+    if (rows.length > 0 && !window.confirm(isEnglish ? 'Start a new Sales Return? Current items will be cleared.' : 'புதிய விற்பனை திரும்பல் தொடங்கவா?')) return;
+    setRows([]);
+    setReturnNo(`SR${savedReturns.length + 2}`);
+    setTab('info');
+  }, [rows.length, savedReturns.length, isEnglish]);
+
+  const handleSaveReturn = useCallback(() => {
+    const rec: SavedSalesReturnRecord = { returnNo, returnDate, custCode, custName, balance, rows: [...rows], net };
+    setSavedReturns(prev => {
+      const idx = prev.findIndex(x => x.returnNo === returnNo);
+      if (idx >= 0) { const n = [...prev]; n[idx] = rec; return n; }
+      return [rec, ...prev];
+    });
+    window.barakahFs?.appendTransaction({ type: 'SALES_RETURN', returnNo, custCode, net });
+    alert(isEnglish ? `Sales Return ${returnNo} saved!` : `விற்பனை திரும்பல் ${returnNo} சேமிக்கப்பட்டது!`);
+  }, [returnNo, returnDate, custCode, custName, balance, rows, net, isEnglish]);
+
+  const handleDeleteReturnRow = useCallback(() => {
+    if (rows.length === 0) return;
+    if (!window.confirm(isEnglish ? 'Remove the last item from Sales Return?' : 'கடைசிப் பொருளை நீக்கவா?')) return;
+    setRows(r => r.slice(0, -1));
+  }, [rows.length, isEnglish]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); handleNewReturn(); }
+      else if (e.ctrlKey && e.key.toLowerCase() === 's') { e.preventDefault(); handleSaveReturn(); }
+      else if (e.ctrlKey && e.key.toLowerCase() === 'x') { e.preventDefault(); handleDeleteReturnRow(); }
+      else if (e.key === 'Escape') { handleCloseSafe(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleNewReturn, handleSaveReturn, handleDeleteReturnRow, handleCloseSafe]);
+
+  const updateReturnCell = (
+    rowIdx: number,
+    field: 'code' | 'name' | 'rate' | 'qty' | 'mrp' | 'tamil' | 'taxP',
+    raw: string
+  ) => {
+    setRows(prev =>
+      prev.map((row, idx) => {
+        if (idx !== rowIdx) return row;
+        if (field === 'code' || field === 'name' || field === 'tamil') {
+          return { ...row, [field]: raw };
+        }
+        const num = Math.max(0, parseFloat(raw) || 0);
+        const rate = field === 'rate' ? num : row.rate;
+        const qty = field === 'qty' ? num : row.qty;
+        const mrp = field === 'mrp' ? num : row.mrp;
+        const taxP = field === 'taxP' ? num : row.taxP;
+        const val = rate * qty;
+        const tax = taxP > 0 ? val - val / (1 + taxP / 100) : 0;
+        return { ...row, rate, qty, mrp, taxP, tax, val };
+      })
+    );
+  };
 
   const addSample = () => {
     const prod = SEED_PRODUCTS.find(p => p.code === barcode || p.barcode === barcode) || SEED_PRODUCTS[0];
@@ -80,16 +157,9 @@ export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish })
             <span style={{ fontSize: 14, fontWeight: 'bold', color: '#000' }}>Stock - 0</span>
           </div>
           <div className="action-buttons-box">
-            <ToolbarButton icon="📄" en="New" ta="சேர்ப்பு" isEnglish={isEnglish} onClick={() => {
-              if (rows.length > 0 && !window.confirm(isEnglish ? 'Start a new Sales Return? Current items will be cleared.' : 'புதிய விற்பனை திரும்பல் தொடங்கவா?')) return;
-              setRows([]); setReturnNo('SR2');
-            }} />
-            <ToolbarButton icon="💾" en="Save" ta="பதிவு" isEnglish={isEnglish} onClick={() => { window.barakahFs?.appendTransaction({ type: 'SALES_RETURN', returnNo, custCode, net }); alert(isEnglish ? `Sales Return ${returnNo} saved!` : `விற்பனை திரும்பல் ${returnNo} சேமிக்கப்பட்டது!`); }} />
-            <ToolbarButton icon="▲" en="Delete" ta="ரத்து" isEnglish={isEnglish} color="#DC2626" onClick={() => {
-              if (rows.length === 0) return;
-              if (!window.confirm(isEnglish ? 'Remove the last item from Sales Return?' : 'கடைசிப் பொருளை நீக்கவா?')) return;
-              setRows(r => r.slice(0, -1));
-            }} />
+            <ToolbarButton icon="📄" en="New" ta="சேர்ப்பு" isEnglish={isEnglish} onClick={handleNewReturn} />
+            <ToolbarButton icon="💾" en="Save" ta="பதிவு" isEnglish={isEnglish} onClick={handleSaveReturn} />
+            <ToolbarButton icon="▲" en="Delete" ta="ரத்து" isEnglish={isEnglish} color="#DC2626" onClick={handleDeleteReturnRow} />
             <ToolbarButton icon="🖨" en="Print" ta="அச்சிடு" isEnglish={isEnglish} onClick={() => window.print()} />
             <ToolbarButton icon="🛑" en="Close" ta="முற்றும்" isEnglish={isEnglish} color="#B91C1C" onClick={handleCloseSafe} />
           </div>
@@ -97,8 +167,8 @@ export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish })
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 2 }}>
           <div className="win-tabs-container" style={{ flex: 1 }}>
-            <div className={`win-tab ${tab === 'info' ? 'active' : ''}`} onClick={() => setTab('info')}>{isEnglish ? 'Sales Info' : 'விவரம்'}</div>
-            <div className={`win-tab ${tab === 'list' ? 'active' : ''}`} onClick={() => setTab('list')}>{isEnglish ? 'Sales List' : 'பட்டியல்'}</div>
+            <div tabIndex={0} className={`win-tab ${tab === 'info' ? 'active' : ''}`} onClick={() => setTab('info')}>{isEnglish ? 'Sales Info' : 'விவரம்'}</div>
+            <div tabIndex={0} className={`win-tab ${tab === 'list' ? 'active' : ''}`} onClick={() => setTab('list')}>{isEnglish ? 'Sales List' : 'பட்டியல்'}</div>
           </div>
           <div style={{ display: 'flex', gap: 10, fontSize: 11, paddingBottom: 3 }}>
             <label><input type="checkbox" defaultChecked /> BCODE</label>
@@ -107,12 +177,53 @@ export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish })
           </div>
         </div>
 
+        {tab === 'list' ? (
+          <div style={{ flex: 1, overflowY: 'auto', background: '#808080', border: '1px inset #808080', marginTop: 4 }}>
+            <table className="vanigam-grid vanigam-grid-white">
+              <thead>
+                <tr>
+                  <th style={{ width: 90 }}>Return No</th>
+                  <th style={{ width: 100 }}>Date</th>
+                  <th style={{ width: 90 }}>Cust Code</th>
+                  <th>Customer Name</th>
+                  <th style={{ width: 70, textAlign: 'right' }}>Items</th>
+                  <th style={{ width: 110, textAlign: 'right' }}>Nett Amt</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(savedReturns.length > 0 ? savedReturns : [{ returnNo, returnDate, custCode, custName, balance, rows, net }]).map(rec => (
+                  <tr
+                    key={rec.returnNo}
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => {
+                      setReturnNo(rec.returnNo);
+                      setReturnDate(rec.returnDate);
+                      setCustCode(rec.custCode);
+                      setCustName(rec.custName);
+                      setBalance(rec.balance);
+                      setRows(rec.rows);
+                      setTab('info');
+                    }}
+                  >
+                    <td><b>{rec.returnNo}</b></td>
+                    <td>{rec.returnDate}</td>
+                    <td>{rec.custCode}</td>
+                    <td><b>{rec.custName}</b></td>
+                    <td style={{ textAlign: 'right' }}>{rec.rows.length}</td>
+                    <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{rec.net.toFixed(2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+        <>
         <div style={{ display: 'grid', gridTemplateColumns: '210px 150px 1fr', gap: 10, padding: '6px 4px', borderBottom: '1px solid #808080', alignItems: 'center' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '85px 1fr', gap: 3, fontSize: 11, alignItems: 'center' }}>
             <b style={{ color: '#000080', textAlign: 'right' }}>{isEnglish ? 'Invoice No' : 'பில் எண்'}</b>
             <input className="win-input-classic" value={returnNo} onChange={e => setReturnNo(e.target.value)} />
             <b style={{ color: '#000080', textAlign: 'right' }}>{isEnglish ? 'Invoice Date' : 'தேதி'}</b>
-            <input className="win-input-classic" value={returnDate} readOnly />
+            <input className="win-input-classic" value={returnDate} onChange={e => setReturnDate(e.target.value)} />
             <b style={{ color: '#000080', textAlign: 'right' }}>{isEnglish ? 'Customer Code' : 'எண்'}</b>
             <input className="win-input-classic" value={custCode} onChange={e => setCustCode(e.target.value)} />
           </div>
@@ -128,7 +239,7 @@ export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish })
             <b style={{ color: '#000080', textAlign: 'right' }}>{isEnglish ? 'Customer Name' : 'வாடிக்கையாளர்'}</b>
             <input className="win-input-classic" value={custName} onChange={e => setCustName(e.target.value)} />
             <b style={{ color: '#800000', textAlign: 'right' }}>{isEnglish ? 'Balance' : 'பாக்கி'}</b>
-            <input className="win-input-classic" style={{ width: 120, color: '#000080' }} defaultValue="-500.00" />
+            <input className="win-input-classic" style={{ width: 120, color: '#000080' }} value={balance} onChange={e => setBalance(e.target.value)} />
           </div>
         </div>
 
@@ -163,14 +274,14 @@ export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish })
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i}>
-                  <td><b>{r.code}</b></td>
-                  <td><b>{r.name}</b></td>
-                  <td style={{ textAlign: 'right' }}>{r.rate.toFixed(2)}</td>
-                  <td style={{ textAlign: 'right' }}>{r.qty}</td>
-                  <td style={{ textAlign: 'right' }}>{r.mrp.toFixed(2)}</td>
-                  <td style={{ fontFamily: "'Noto Sans Tamil', sans-serif" }}>{r.tamil}</td>
+                  <td style={{ padding: 0 }}><input type="text" data-grid-cell="true" data-row={i} data-col={0} className="vanigam-grid-cell-input" value={r.code} onChange={e => updateReturnCell(i, 'code', e.target.value)} /></td>
+                  <td style={{ padding: 0 }}><input type="text" data-grid-cell="true" data-row={i} data-col={1} className="vanigam-grid-cell-input" value={r.name} onChange={e => updateReturnCell(i, 'name', e.target.value)} /></td>
+                  <td style={{ padding: 0 }}><GridNumericInput value={r.rate} decimals={2} dataRow={i} dataCol={2} onCommit={v => updateReturnCell(i, 'rate', v)} /></td>
+                  <td style={{ padding: 0 }}><GridNumericInput value={r.qty} dataRow={i} dataCol={3} onCommit={v => updateReturnCell(i, 'qty', v)} /></td>
+                  <td style={{ padding: 0 }}><GridNumericInput value={r.mrp} decimals={2} dataRow={i} dataCol={4} onCommit={v => updateReturnCell(i, 'mrp', v)} /></td>
+                  <td style={{ padding: 0 }}><input type="text" data-grid-cell="true" data-row={i} data-col={5} className="vanigam-grid-cell-input" style={{ fontFamily: "'Noto Sans Tamil', sans-serif" }} value={r.tamil} onChange={e => updateReturnCell(i, 'tamil', e.target.value)} /></td>
                   <td style={{ textAlign: 'right' }}>{r.tax.toFixed(2)}</td>
-                  <td style={{ textAlign: 'right' }}>{r.taxP.toFixed(2)}</td>
+                  <td style={{ padding: 0 }}><GridNumericInput value={r.taxP} decimals={2} dataRow={i} dataCol={7} onCommit={v => updateReturnCell(i, 'taxP', v)} /></td>
                   <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#CC0000' }}>{r.val.toFixed(2)}</td>
                 </tr>
               ))}
@@ -185,6 +296,8 @@ export const SalesReturnScreen: React.FC<ScreenProps> = ({ onClose, isEnglish })
           <div className="pos-summary-cell" style={{ width: 85 }}><span className="pos-summary-label">{isEnglish ? 'Nett Amt' : 'நிகர தொகை'}</span><div className="pos-summary-value">{net.toFixed(2)}</div></div>
           <div className="pos-summary-cell" style={{ width: 85 }}><span className="pos-summary-label" style={{ color: '#CC0000' }}>{isEnglish ? 'Paid Amt' : 'செலுத்தியது'}</span><div className="pos-summary-value" style={{ color: '#CC0000' }}>{net.toFixed(2)}</div></div>
         </div>
+        </>
+        )}
         <div style={{ fontSize: 10.5, fontWeight: 'bold', color: '#CC0000' }}>
           {isEnglish ? 'CTRL+N - New ; CTRL+S - Save ; CTRL+X - Delete ; ESC - Exit ; F6-Old Bill' : 'CTRL+N - சேர்ப்பு ; CTRL+S - பதிவு ; CTRL+X - ரத்து ; ESC - முற்றும் ; F6-பழைய பில்'}
         </div>
@@ -229,8 +342,8 @@ interface SavedPurchaseInvoice {
 export const PurchaseInvoiceScreen: React.FC<ScreenProps & { isReturn?: boolean }> = ({ onClose, isEnglish, isReturn = false }) => {
   const [tab, setTab] = useState<'info' | 'list'>('info');
   const [refNo, setRefNo] = useState(isReturn ? 'PR1' : 'PI2');
-  const [invDate, setInvDate] = useState('05/05/2018');
-  const [invNo, setInvNo] = useState('123');
+  const [invDate, setInvDate] = useState(isReturn ? new Date().toLocaleDateString('en-GB') : '05/05/2018');
+  const [invNo, setInvNo] = useState(isReturn ? '' : '123');
   const [supplierCode, setSupplierCode] = useState('');
   const [supplierName, setSupplierName] = useState('');
   const [addr1, setAddr1] = useState('');
@@ -502,11 +615,11 @@ export const PurchaseInvoiceScreen: React.FC<ScreenProps & { isReturn?: boolean 
             {/* Top Header Info (Image 3) */}
             <div style={{ display: 'grid', gridTemplateColumns: '215px 150px 1fr', gap: 10, fontSize: 11, marginBottom: 4 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '88px 1fr', gap: '2px 4px', alignItems: 'center' }}>
-                <b style={{ color: '#000080', textAlign: 'right' }}>Reference No:</b>
+                <b style={{ color: '#000080', textAlign: 'right' }}>{isReturn ? 'Return No :' : 'Reference No:'}</b>
                 <input className="win-input-classic" value={refNo} onChange={e => setRefNo(e.target.value)} />
                 <b style={{ color: '#000080', textAlign: 'right' }}>Invoice Date :</b>
                 <input className="win-input-classic" style={{ fontWeight: 'bold' }} value={invDate} onChange={e => setInvDate(e.target.value)} />
-                <b style={{ color: '#000080', textAlign: 'right' }}>Invoice No:</b>
+                <b style={{ color: '#000080', textAlign: 'right' }}>{isReturn ? 'Refernce :' : 'Invoice No:'}</b>
                 <input className="win-input-classic" style={{ fontWeight: 'bold' }} value={invNo} onChange={e => setInvNo(e.target.value)} />
                 <b style={{ color: '#000080', textAlign: 'right' }}>Supplier Code :</b>
                 <input
@@ -556,7 +669,18 @@ export const PurchaseInvoiceScreen: React.FC<ScreenProps & { isReturn?: boolean 
               </legend>
 
               {/* Entry Row 1 */}
-              <div style={{ display: 'grid', gridTemplateColumns: '68px 2.3fr 52px 46px 46px 56px 68px 72px 86px', gap: 2, fontSize: 10.5, alignItems: 'end', marginBottom: 2 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: isReturn
+                    ? '72px 2.3fr 58px 48px 50px 58px 68px 104px'
+                    : '68px 2.3fr 52px 46px 46px 56px 68px 72px 86px',
+                  gap: 2,
+                  fontSize: 10.5,
+                  alignItems: 'end',
+                  marginBottom: 2
+                }}
+              >
                 <div>
                   <div style={{ color: '#000080', fontWeight: 'bold', textAlign: 'center' }}>Code</div>
                   <input
@@ -617,10 +741,12 @@ export const PurchaseInvoiceScreen: React.FC<ScreenProps & { isReturn?: boolean 
                   <div style={{ color: '#000', fontWeight: 'bold', textAlign: 'center' }}>T.STOCK</div>
                   <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryTStock} onChange={e => setEntryTStock(e.target.value)} />
                 </div>
-                <div>
-                  <div style={{ color: '#000080', fontWeight: 'bold', textAlign: 'center' }}>CARTAGE</div>
-                  <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryCartage} onChange={e => setEntryCartage(e.target.value)} />
-                </div>
+                {!isReturn && (
+                  <div>
+                    <div style={{ color: '#000080', fontWeight: 'bold', textAlign: 'center' }}>CARTAGE</div>
+                    <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryCartage} onChange={e => setEntryCartage(e.target.value)} />
+                  </div>
+                )}
                 <div>
                   <div style={{ color: '#000080', fontWeight: 'bold', textAlign: 'center' }}>P.Rate</div>
                   <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryPRate} onChange={e => setEntryPRate(e.target.value)} />
@@ -636,56 +762,84 @@ export const PurchaseInvoiceScreen: React.FC<ScreenProps & { isReturn?: boolean 
 
               {/* Entry Row 2 + Autocomplete Popup Anchor */}
               <div style={{ position: 'relative', marginBottom: 4 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1.25fr 0.55fr 0.95fr 0.95fr 0.55fr 0.95fr 1.1fr 0.85fr', gap: 2, fontSize: 10.5, alignItems: 'end' }}>
-                  <div>
-                    <div style={{ color: '#000080', fontWeight: 'bold', textAlign: 'center' }}>Scheme Info</div>
-                    <div style={{ display: 'flex', gap: 2 }}>
-                      <input className="win-input-classic" style={{ width: '50%', fontWeight: 'bold' }} value={entryScheme1} onChange={e => setEntryScheme1(e.target.value)} />
-                      <input className="win-input-classic" style={{ width: '50%', fontWeight: 'bold' }} value={entryScheme2} onChange={e => setEntryScheme2(e.target.value)} />
+                {isReturn ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: '122px 96px 78px 124px 1fr', gap: 2, fontSize: 10.5, alignItems: 'end' }}>
+                    <div>
+                      <div style={{ color: '#000080', fontWeight: 'bold', textAlign: 'center' }}>Scheme Info</div>
+                      <div style={{ display: 'flex', gap: 2 }}>
+                        <input className="win-input-classic" style={{ width: '50%', fontWeight: 'bold' }} value={entryScheme1} onChange={e => setEntryScheme1(e.target.value)} />
+                        <input className="win-input-classic" style={{ width: '50%', fontWeight: 'bold' }} value={entryScheme2} onChange={e => setEntryScheme2(e.target.value)} />
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>Amount</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryAmount} onChange={e => setEntryAmount(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>MRP</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryMrp} onChange={e => setEntryMrp(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>Tax Info</div>
+                      <div style={{ display: 'flex', gap: 2 }}>
+                        <input className="win-input-classic" style={{ width: '40%', fontWeight: 'bold' }} value={entryTaxPct} onChange={e => setEntryTaxPct(e.target.value)} />
+                        <input className="win-input-classic" style={{ width: '60%', fontWeight: 'bold' }} value={entryTaxAmt} onChange={e => setEntryTaxAmt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleAddLineItem(); }} />
+                      </div>
+                    </div>
+                    <div />
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1.25fr 0.55fr 0.95fr 0.95fr 0.55fr 0.95fr 1.1fr 0.85fr', gap: 2, fontSize: 10.5, alignItems: 'end' }}>
+                    <div>
+                      <div style={{ color: '#000080', fontWeight: 'bold', textAlign: 'center' }}>Scheme Info</div>
+                      <div style={{ display: 'flex', gap: 2 }}>
+                        <input className="win-input-classic" style={{ width: '50%', fontWeight: 'bold' }} value={entryScheme1} onChange={e => setEntryScheme1(e.target.value)} />
+                        <input className="win-input-classic" style={{ width: '50%', fontWeight: 'bold' }} value={entryScheme2} onChange={e => setEntryScheme2(e.target.value)} />
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>Amount</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryAmount} onChange={e => setEntryAmount(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>S%</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entrySPct} onChange={e => setEntrySPct(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>S.Rate</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entrySRate} onChange={e => setEntrySRate(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>MRP</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryMrp} onChange={e => setEntryMrp(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>W%</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryWPct} onChange={e => setEntryWPct(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>W.Rate</div>
+                      <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryWRate} onChange={e => setEntryWRate(e.target.value)} />
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>Tax Info</div>
+                      <div style={{ display: 'flex', gap: 2 }}>
+                        <input className="win-input-classic" style={{ width: '40%', fontWeight: 'bold' }} value={entryTaxPct} onChange={e => setEntryTaxPct(e.target.value)} />
+                        <input className="win-input-classic" style={{ width: '60%', fontWeight: 'bold' }} value={entryTaxAmt} onChange={e => setEntryTaxAmt(e.target.value)} />
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>NRate:</div>
+                      <input
+                        className="win-input-classic"
+                        style={{ width: '100%', fontWeight: 'bold' }}
+                        value={entryNRate}
+                        onChange={e => setEntryNRate(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') handleAddLineItem(); }}
+                      />
                     </div>
                   </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>Amount</div>
-                    <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryAmount} onChange={e => setEntryAmount(e.target.value)} />
-                  </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>S%</div>
-                    <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entrySPct} onChange={e => setEntrySPct(e.target.value)} />
-                  </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>S.Rate</div>
-                    <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entrySRate} onChange={e => setEntrySRate(e.target.value)} />
-                  </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>MRP</div>
-                    <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryMrp} onChange={e => setEntryMrp(e.target.value)} />
-                  </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>W%</div>
-                    <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryWPct} onChange={e => setEntryWPct(e.target.value)} />
-                  </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>W.Rate</div>
-                    <input className="win-input-classic" style={{ width: '100%', fontWeight: 'bold' }} value={entryWRate} onChange={e => setEntryWRate(e.target.value)} />
-                  </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>Tax Info</div>
-                    <div style={{ display: 'flex', gap: 2 }}>
-                      <input className="win-input-classic" style={{ width: '40%', fontWeight: 'bold' }} value={entryTaxPct} onChange={e => setEntryTaxPct(e.target.value)} />
-                      <input className="win-input-classic" style={{ width: '60%', fontWeight: 'bold' }} value={entryTaxAmt} onChange={e => setEntryTaxAmt(e.target.value)} />
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ color: '#CC0000', fontWeight: 'bold', textAlign: 'center' }}>NRate:</div>
-                    <input
-                      className="win-input-classic"
-                      style={{ width: '100%', fontWeight: 'bold' }}
-                      value={entryNRate}
-                      onChange={e => setEntryNRate(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter') handleAddLineItem(); }}
-                    />
-                  </div>
-                </div>
+                )}
 
                 {/* Product Autocomplete Overlay matching Image 4 (cyan rows, gray backdrop) */}
                 {showDropdown && matchingProducts.length > 0 && (
@@ -754,26 +908,45 @@ export const PurchaseInvoiceScreen: React.FC<ScreenProps & { isReturn?: boolean 
                       <th>MRP</th>
                       <th>Scheme</th>
                       <th>NRate</th>
-                      <th>NValue</th>
+                      {!isReturn && <th>NValue</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map((it, i) => (
-                      <tr key={i}>
-                        <td><b>{it.name}</b></td>
-                        <td style={{ textAlign: 'right' }}>{it.qty}</td>
-                        <td style={{ textAlign: 'right' }}>{it.free}</td>
-                        <td style={{ textAlign: 'right' }}>{it.prate.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{it.value.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{it.disc.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{it.tax.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{it.srate.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{it.mrp.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{it.scheme.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right' }}>{it.nrate.toFixed(2)}</td>
-                        <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{it.nvalue.toFixed(2)}</td>
-                      </tr>
-                    ))}
+                    {items.map((it, i) => {
+                      const updatePurchaseCell = (
+                        field: 'name' | 'qty' | 'free' | 'prate' | 'disc' | 'tax' | 'srate' | 'mrp' | 'scheme',
+                        raw: string
+                      ) => {
+                        setItems(prev =>
+                          prev.map((row, idx) => {
+                            if (idx !== i) return row;
+                            if (field === 'name') return { ...row, name: raw };
+                            const num = Math.max(0, parseFloat(raw) || 0);
+                            const next = { ...row, [field]: num };
+                            const value = next.prate * next.qty;
+                            const nvalue = value - next.disc - next.scheme + next.tax;
+                            const nrate = next.qty > 0 ? nvalue / next.qty : next.prate;
+                            return { ...next, value, nvalue, nrate };
+                          })
+                        );
+                      };
+                      return (
+                        <tr key={i}>
+                          <td style={{ padding: 0 }}><input type="text" data-grid-cell="true" data-row={i} data-col={0} className="vanigam-grid-cell-input" value={it.name} onChange={e => updatePurchaseCell('name', e.target.value)} /></td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.qty} dataRow={i} dataCol={1} onCommit={v => updatePurchaseCell('qty', v)} /></td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.free} dataRow={i} dataCol={2} onCommit={v => updatePurchaseCell('free', v)} /></td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.prate} decimals={2} dataRow={i} dataCol={3} onCommit={v => updatePurchaseCell('prate', v)} /></td>
+                          <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{it.value.toFixed(2)}</td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.disc} decimals={2} dataRow={i} dataCol={5} onCommit={v => updatePurchaseCell('disc', v)} /></td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.tax} decimals={2} dataRow={i} dataCol={6} onCommit={v => updatePurchaseCell('tax', v)} /></td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.srate} decimals={2} dataRow={i} dataCol={7} onCommit={v => updatePurchaseCell('srate', v)} /></td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.mrp} decimals={2} dataRow={i} dataCol={8} onCommit={v => updatePurchaseCell('mrp', v)} /></td>
+                          <td style={{ padding: 0 }}><GridNumericInput value={it.scheme} decimals={2} dataRow={i} dataCol={9} onCommit={v => updatePurchaseCell('scheme', v)} /></td>
+                          <td style={{ textAlign: 'right' }}>{it.nrate.toFixed(2)}</td>
+                          {!isReturn && <td style={{ textAlign: 'right', fontWeight: 'bold' }}>{it.nvalue.toFixed(2)}</td>}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -914,7 +1087,8 @@ export const PurchaseInvoiceScreen: React.FC<ScreenProps & { isReturn?: boolean 
 
         {/* Footer legend */}
         <div style={{ marginTop: 4, fontSize: 11, fontWeight: 'bold', color: '#000' }}>
-          CTRL+N - New Record ; CTRL+S - Save Record ; CTRL+X - Delete Record ; ESC - Exit &nbsp;&nbsp; ALT+P - New Product ;
+          CTRL+N - New Record ; CTRL+S - Save Record ; CTRL+X - Delete Record ; ESC - Exit
+          {!isReturn && <>&nbsp;&nbsp; ALT+P - New Product ;</>}
         </div>
       </div>
     </div>

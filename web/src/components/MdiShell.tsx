@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { APP_VERSION_TAG } from '../lib/version';
+import { handleGlobalSpatialKeyboardNav } from '../lib/keyboardNav';
 import barakahLogo from '../assets/barakah-logo.jpg';
 import barakahIcon from '../assets/barakah-icon.png';
 import '../styles/classicTheme.css';
@@ -31,6 +32,12 @@ export const MdiShell: React.FC<MdiShellProps> = ({
 }) => {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [appExited, setAppExited] = useState(false);
+
+  // Global 2D keyboard navigation across tabs, fields, summary boxes, and grid cells
+  useEffect(() => {
+    window.addEventListener('keydown', handleGlobalSpatialKeyboardNav);
+    return () => window.removeEventListener('keydown', handleGlobalSpatialKeyboardNav);
+  }, []);
 
   const toggleMenu = (menu: string) => {
     setOpenMenu(openMenu === menu ? null : menu);
