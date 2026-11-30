@@ -737,81 +737,81 @@ export const AdminMastersView: React.FC<AdminMastersViewProps> = ({
           style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 90, padding: 16 }}
           onClick={() => setProdModalOpen(false)}
         >
-          <div className="bb-card" style={{ width: 'min(620px, 95vw)', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+          <div className="bb-card" style={{ width: 'min(740px, 95vw)', maxHeight: '90vh', overflowY: 'auto', overflowX: 'hidden', boxSizing: 'border-box' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 700 }}>
                 {editingProdId ? 'Edit Product Master' : 'Add New Product to Master Catalog'}
               </h3>
               <button onClick={() => setProdModalOpen(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}><X size={18} /></button>
             </div>
-            <form onSubmit={handleSaveProduct} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-              <div>
+            <form onSubmit={handleSaveProduct} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Product Code *</label>
-                <input value={pCode} onChange={e => setPCode(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input value={pCode} onChange={e => setPCode(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Barcode *</label>
-                <input value={pBarcode} onChange={e => setPBarcode(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input value={pBarcode} onChange={e => setPBarcode(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>English Name *</label>
-                <input value={pName} onChange={e => setPName(e.target.value)} placeholder="e.g. CARDAMOM 100G" style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input value={pName} onChange={e => setPName(e.target.value)} placeholder="e.g. CARDAMOM 100G" style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Tamil Name</label>
-                <input value={pTamilName} onChange={e => setPTamilName(e.target.value)} placeholder="ஏலக்காய்" style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input value={pTamilName} onChange={e => setPTamilName(e.target.value)} placeholder="ஏலக்காய்" style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Category</label>
-                <select value={pCategory} onChange={e => setPCategory(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}>
+                <select value={pCategory} onChange={e => setPCategory(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}>
                   {categories.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}
                 </select>
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Base Unit & Box Size</label>
                 <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                  <select value={pUnit} onChange={e => setPUnit(e.target.value)} style={{ flex: 1, padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }}>
+                  <select value={pUnit} onChange={e => setPUnit(e.target.value)} style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }}>
                     <option value="Kg">Kg</option>
                     <option value="Nos">Nos</option>
                     <option value="Box">Box</option>
                   </select>
-                  <input type="number" value={pBoxSize} onChange={e => setPBoxSize(e.target.value)} placeholder="Pack" style={{ width: 65, padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }} />
+                  <input type="number" value={pBoxSize} onChange={e => setPBoxSize(e.target.value)} placeholder="Pack" style={{ width: 68, flexShrink: 0, boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }} />
                 </div>
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Purchase Cost (₹)</label>
-                <input type="number" step="0.5" value={pPurchasePrice} onChange={e => setPPurchasePrice(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input type="number" step="0.5" value={pPurchasePrice} onChange={e => setPPurchasePrice(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>MRP (₹)</label>
-                <input type="number" step="0.5" value={pMrp} onChange={e => setPMrp(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input type="number" step="0.5" value={pMrp} onChange={e => setPMrp(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Retail Selling Rate (₹)</label>
-                <input type="number" step="0.5" value={pRate} onChange={e => setPRate(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input type="number" step="0.5" value={pRate} onChange={e => setPRate(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Wholesale Rate (₹)</label>
-                <input type="number" step="0.5" value={pWholesaleRate} onChange={e => setPWholesaleRate(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input type="number" step="0.5" value={pWholesaleRate} onChange={e => setPWholesaleRate(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Branch Rate (₹)</label>
-                <input type="number" step="0.5" value={pBranchRate} onChange={e => setPBranchRate(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input type="number" step="0.5" value={pBranchRate} onChange={e => setPBranchRate(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Central / Shop Stock</label>
                 <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-                  <input type="number" value={pCentralStock} onChange={e => setPCentralStock(e.target.value)} title="Central Warehouse" style={{ flex: 1, padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }} />
-                  <input type="number" value={pShopStock} onChange={e => setPShopStock(e.target.value)} title="Main Shop Stock" style={{ flex: 1, padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }} />
+                  <input type="number" value={pCentralStock} onChange={e => setPCentralStock(e.target.value)} title="Central Warehouse" style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }} />
+                  <input type="number" value={pShopStock} onChange={e => setPShopStock(e.target.value)} title="Main Shop Stock" style={{ flex: 1, minWidth: 0, width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }} />
                 </div>
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>Low Stock Threshold</label>
-                <input type="number" value={pLowThresh} onChange={e => setPLowThresh(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+                <input type="number" value={pLowThresh} onChange={e => setPLowThresh(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
               </div>
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <label style={{ fontSize: 12, fontWeight: 600 }}>GST Tax Slab</label>
-                <select value={pTaxSlabId} onChange={e => setPTaxSlabId(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}>
+                <select value={pTaxSlabId} onChange={e => setPTaxSlabId(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}>
                   {taxSlabs.map(t => (
                     <option key={t.id} value={t.id}>{t.name}</option>
                   ))}

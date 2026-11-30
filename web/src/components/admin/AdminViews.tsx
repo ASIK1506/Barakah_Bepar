@@ -1563,6 +1563,117 @@ export const AdminPurchaseView: React.FC<{
   const [expShopId, setExpShopId] = useState(store.shops[0]?.id || 'shop-1');
   const [expAmount, setExpAmount] = useState('');
 
+  // Quick Create Product & Category inline modal
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [qcName, setQcName] = useState('');
+  const [qcTamilName, setQcTamilName] = useState('');
+  const [qcCategoryMode, setQcCategoryMode] = useState<'existing' | 'new'>('existing');
+  const [qcCategory, setQcCategory] = useState(store.categories?.[0]?.name || 'Spices & Masala');
+  const [qcNewCatName, setQcNewCatName] = useState('');
+  const [qcNewCatTamil, setQcNewCatTamil] = useState('');
+  const [qcUnit, setQcUnit] = useState<'Kg' | 'Nos' | 'Box'>('Kg');
+  const [qcBoxSize, setQcBoxSize] = useState('25');
+  const [qcPurchasePrice, setQcPurchasePrice] = useState('80');
+  const [qcMrp, setQcMrp] = useState('120');
+  const [qcRate, setQcRate] = useState('110');
+  const [qcWholesaleRate, setQcWholesaleRate] = useState('102');
+  const [qcTaxSlabId, setQcTaxSlabId] = useState(store.taxSlabs?.[0]?.id || 'tax-5');
+
+  const openQuickCreate = () => {
+    setQcName('');
+    setQcTamilName('');
+    setQcCategoryMode((store.categories?.length || 0) > 0 ? 'existing' : 'new');
+    setQcCategory(store.categories?.[0]?.name || 'Spices & Masala');
+    setQcNewCatName('');
+    setQcNewCatTamil('');
+    setQcUnit('Kg');
+    setQcBoxSize('25');
+    setQcPurchasePrice('80');
+    setQcMrp('120');
+    setQcRate('110');
+    setQcWholesaleRate('102');
+    setQcTaxSlabId(store.taxSlabs?.[0]?.id || 'tax-5');
+    setQuickCreateOpen(true);
+  };
+
+  const handleSaveQuickProduct = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = qcName.trim();
+    if (!trimmedName) {
+      onNotify?.({ type: 'warning', title: 'Product Name Required', message: 'Please enter the new product name.' });
+      return;
+    }
+
+    const nextCategories = [...(store.categories || [])];
+    let resolvedCategory = qcCategory;
+    if (qcCategoryMode === 'new') {
+      const trimmedCat = qcNewCatName.trim();
+      if (!trimmedCat) {
+        onNotify?.({ type: 'warning', title: 'Category Required', message: 'Enter a new category name or select an existing one.' });
+        return;
+      }
+      resolvedCategory = trimmedCat;
+      const exists = nextCategories.some(c => c.name.toLowerCase() === trimmedCat.toLowerCase());
+      if (!exists) {
+        nextCategories.push({
+          id: `cat-${Date.now()}`,
+          code: `CAT-${String(nextCategories.length + 1).padStart(2, '0')}`,
+          name: trimmedCat,
+          tamilName: qcNewCatTamil.trim(),
+          description: 'Added inline during Purchase Inward'
+        });
+      }
+    }
+
+    const codeStr = String(500 + store.products.length);
+    const newProdId = `prod-${Date.now()}`;
+    const purchasePriceNum = Math.max(0, Number(qcPurchasePrice) || 0);
+    const mrpNum = Math.max(0, Number(qcMrp) || 0);
+    const rateNum = Math.max(0, Number(qcRate) || 0);
+    const wholesaleNum = Math.max(0, Number(qcWholesaleRate) || 0);
+    const boxSizeNum = Math.max(1, Number(qcBoxSize) || 1);
+
+    const newProduct: AdminProduct = {
+      id: newProdId,
+      code: codeStr,
+      name: trimmedName.toUpperCase(),
+      tamilName: qcTamilName.trim(),
+      category: resolvedCategory,
+      unit: qcUnit,
+      boxSize: boxSizeNum,
+      purchasePrice: purchasePriceNum,
+      mrp: mrpNum,
+      rate: rateNum,
+      wholesaleRate: wholesaleNum,
+      branchRate: Math.round(wholesaleNum * 0.95),
+      extraRates: [],
+      currentStock: 0,
+      lowStockThreshold: 10,
+      centralStock: 0,
+      shopStocks: {},
+      barcode: `89010000${codeStr}`,
+      taxSlabId: qcTaxSlabId || undefined,
+      lastSoldDaysAgo: 0
+    };
+
+    onUpdateStore({
+      ...store,
+      categories: nextCategories,
+      products: [newProduct, ...store.products]
+    });
+
+    setProductId(newProdId);
+    setUnitsPerPack(String(boxSizeNum));
+    if (purchasePriceNum > 0) setCostPerUnit(String(purchasePriceNum));
+    setQuickCreateOpen(false);
+
+    onNotify?.({
+      type: 'success',
+      title: 'Product Added to Catalog',
+      message: `${newProduct.name} (${resolvedCategory}) created and selected for Purchase.`
+    });
+  };
+
   const totalUnits = (Number(packCount) || 0) * (packType === 'Loose' ? 1 : Number(unitsPerPack) || 1);
   const totalBill = totalUnits * (Number(costPerUnit) || 0);
 
@@ -1758,8 +1869,19 @@ export const AdminPurchaseView: React.FC<{
           </div>
           <div>
             <label style={{ fontSize: 12, fontWeight: 600 }}>Product</label>
-            <select value={productId} onChange={e => setProductId(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}>
+            <select
+              value={productId}
+              onChange={e => {
+                if (e.target.value === '__new__') {
+                  openQuickCreate();
+                } else {
+                  setProductId(e.target.value);
+                }
+              }}
+              style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+            >
               {store.products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.unit})</option>)}
+              <option value="__new__">+ Quick Add New Product</option>
             </select>
           </div>
           <div>
@@ -1923,6 +2045,187 @@ export const AdminPurchaseView: React.FC<{
           </tbody>
         </table>
       </div>
+
+      {/* Quick Create Product & Category Modal */}
+      {quickCreateOpen && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 90, padding: 16 }}
+          onClick={() => setQuickCreateOpen(false)}
+        >
+          <div className="bb-card" style={{ width: 'min(680px, 95vw)', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16.5, fontWeight: 700 }}>Quick Add Product &amp; Category</h3>
+                <div style={{ fontSize: 12, color: 'var(--bb-text-muted)', marginTop: 2 }}>
+                  Saves directly to Master Catalog and selects it for this Purchase Inward
+                </div>
+              </div>
+              <button type="button" onClick={() => setQuickCreateOpen(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer' }}><X size={18} /></button>
+            </div>
+
+            <form onSubmit={handleSaveQuickProduct} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              {/* Category Selection / Inline Creation */}
+              <div style={{ padding: 12, borderRadius: 10, background: 'var(--bb-surface-soft)', border: '1px solid var(--bb-border-soft)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                  <label style={{ fontSize: 12.5, fontWeight: 700 }}>Category</label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className={qcCategoryMode === 'existing' ? 'bb-btn-primary' : 'bb-btn-outline'}
+                      style={{ padding: '4px 10px', fontSize: 11.5 }}
+                      onClick={() => setQcCategoryMode('existing')}
+                    >
+                      Existing Category
+                    </button>
+                    <button
+                      type="button"
+                      className={qcCategoryMode === 'new' ? 'bb-btn-primary' : 'bb-btn-outline'}
+                      style={{ padding: '4px 10px', fontSize: 11.5 }}
+                      onClick={() => setQcCategoryMode('new')}
+                    >
+                      + Create New Category
+                    </button>
+                  </div>
+                </div>
+
+                {qcCategoryMode === 'existing' ? (
+                  <select
+                    value={qcCategory}
+                    onChange={e => setQcCategory(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }}
+                  >
+                    {(store.categories || []).map(c => (
+                      <option key={c.id} value={c.name}>{c.name}{c.tamilName ? ` (${c.tamilName})` : ''}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ fontSize: 11.5, fontWeight: 600 }}>New Category Name *</label>
+                      <input
+                        value={qcNewCatName}
+                        onChange={e => setQcNewCatName(e.target.value)}
+                        placeholder="e.g. Dry Fruits & Nuts"
+                        style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                      />
+                    </div>
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ fontSize: 11.5, fontWeight: 600 }}>Tamil Name (optional)</label>
+                      <input
+                        value={qcNewCatTamil}
+                        onChange={e => setQcNewCatTamil(e.target.value)}
+                        placeholder="உலர் பழங்கள்"
+                        style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Product Details */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Product Name *</label>
+                  <input
+                    value={qcName}
+                    onChange={e => setQcName(e.target.value)}
+                    placeholder="e.g. CASHEW W320 1KG"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                  />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Tamil Name (optional)</label>
+                  <input
+                    value={qcTamilName}
+                    onChange={e => setQcTamilName(e.target.value)}
+                    placeholder="முந்திரி"
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                  />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Base Unit &amp; Box Size</label>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                    <select
+                      value={qcUnit}
+                      onChange={e => setQcUnit(e.target.value as 'Kg' | 'Nos' | 'Box')}
+                      style={{ flex: 1, minWidth: 0, boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }}
+                    >
+                      <option value="Kg">Kg</option>
+                      <option value="Nos">Nos</option>
+                      <option value="Box">Box</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="1"
+                      value={qcBoxSize}
+                      onChange={e => setQcBoxSize(e.target.value)}
+                      placeholder="Pack"
+                      style={{ width: 68, flexShrink: 0, boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1' }}
+                    />
+                  </div>
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Purchase Price (₹)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={qcPurchasePrice}
+                    onChange={e => setQcPurchasePrice(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                  />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>MRP (₹)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={qcMrp}
+                    onChange={e => setQcMrp(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                  />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Retail Selling Rate (₹)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={qcRate}
+                    onChange={e => setQcRate(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                  />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>Wholesale Rate (₹)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={qcWholesaleRate}
+                    onChange={e => setQcWholesaleRate(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                  />
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>GST Tax Slab</label>
+                  <select
+                    value={qcTaxSlabId}
+                    onChange={e => setQcTaxSlabId(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }}
+                  >
+                    {(store.taxSlabs || []).map(t => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 4 }}>
+                <button type="button" className="bb-btn-outline" onClick={() => setQuickCreateOpen(false)}>Cancel</button>
+                <button type="submit" className="bb-btn-primary">Save &amp; Select Product</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Partial Vendor Payment Voucher Modal */}
       {payVendorId && (
