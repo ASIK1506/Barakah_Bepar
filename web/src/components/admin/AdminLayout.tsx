@@ -15,7 +15,8 @@ import {
   UsersRound,
   Smartphone,
   X,
-  Database
+  Database,
+  Fingerprint
 } from 'lucide-react';
 import barakahIcon from '../../assets/barakah-icon.png';
 import {
@@ -38,6 +39,7 @@ import {
 } from './AdminViews';
 import { AdminCustomersView } from './AdminCustomersView';
 import { AdminMastersView } from './AdminMastersView';
+import { AdminStaffView } from './AdminStaffView';
 import { StockAlertDrawer } from './StockAlertDrawer';
 import {
   AdminToastItem,
@@ -55,7 +57,7 @@ interface AdminLayoutProps {
   onPreviewClassicPos: () => void;
 }
 
-type AdminTab = 'dashboard' | 'inventory' | 'masters' | 'orders' | 'purchase' | 'customers' | 'reporting' | 'shops' | 'settings';
+type AdminTab = 'dashboard' | 'inventory' | 'masters' | 'orders' | 'purchase' | 'customers' | 'reporting' | 'shops' | 'staff' | 'settings';
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
   currentUser,
@@ -125,6 +127,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'customers', label: 'Customers & Udhar', icon: <UsersRound size={17} /> },
     { id: 'reporting', label: 'Reporting', icon: <BarChart2 size={17} /> },
     { id: 'shops', label: 'Shops', icon: <Store size={17} /> },
+    { id: 'staff', label: 'Staff & Attendance', icon: <Fingerprint size={17} /> },
     { id: 'settings', label: 'Settings', icon: <Settings size={17} /> }
   ];
 
@@ -356,6 +359,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           )}
 
           {activeTab === 'reporting' && <AdminReportingView store={store} />}
+
+          {activeTab === 'staff' && (
+            <AdminStaffView
+              store={store}
+              searchQuery={searchQuery}
+              onUpdateStore={handleUpdateStore}
+              onNotify={handleNotify}
+              onConfirm={handleConfirm}
+            />
+          )}
 
           {activeTab === 'settings' && (
             <AdminSettingsView

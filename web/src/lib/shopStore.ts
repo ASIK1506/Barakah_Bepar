@@ -239,6 +239,61 @@ export interface AdminCustomer extends Customer {
   totalSpent?: number;
 }
 
+export interface StaffShift {
+  id: string;
+  name: string;
+  startTime: string; // HH:mm
+  endTime: string;   // HH:mm
+  graceMinutes: number;
+  halfDayMinutes: number;
+  overtimeMultiplier: number;
+}
+
+export interface StaffMember {
+  id: string;
+  empCode: string;
+  deviceUserId: string;
+  name: string;
+  phone: string;
+  shopId: string;
+  role: 'Cashier' | 'Helper' | 'Packer' | 'Delivery' | 'Manager';
+  shiftId: string;
+  payType: 'Monthly' | 'Daily' | 'Hourly';
+  basePay: number;
+  fingerEnrolled: boolean;
+  enrolledFingers: number;
+  rfidCardNo?: string;
+  pinFallback?: string;
+  status: 'Active' | 'Inactive';
+  joinedDate: string;
+}
+
+export interface AttendancePunchRecord {
+  id: string;
+  staffId: string;
+  empCode: string;
+  staffName: string;
+  shopId: string;
+  date: string; // YYYY-MM-DD
+  checkIn?: string; // HH:mm
+  checkOut?: string; // HH:mm
+  method: 'Fingerprint' | 'RFID' | 'PIN' | 'Manual Regularized';
+  status: 'Present' | 'Late' | 'Half Day' | 'Absent' | 'Leave';
+  lateMinutes: number;
+  overtimeMinutes: number;
+  note?: string;
+}
+
+export interface StaffAdvanceRecord {
+  id: string;
+  date: string;
+  staffId: string;
+  staffName: string;
+  amount: number;
+  method: 'CASH' | 'UPI';
+  note: string;
+}
+
 export interface AdminStoreData {
   shops: ShopProfile[];
   products: AdminProduct[];
@@ -257,6 +312,10 @@ export interface AdminStoreData {
   purchaseReturns?: PurchaseReturnRecord[];
   vendorPayments?: VendorPaymentRecord[];
   denominationLogs?: CashDenominationLog[];
+  shifts?: StaffShift[];
+  staff?: StaffMember[];
+  attendanceLogs?: AttendancePunchRecord[];
+  staffAdvances?: StaffAdvanceRecord[];
   ownerWhatsapp: string;
 }
 
@@ -914,6 +973,32 @@ function buildInitialSeedData(): AdminStoreData {
     purchaseReturns,
     vendorPayments,
     denominationLogs,
+    shifts: [
+      { id: 'shf-1', name: 'Morning Shift', startTime: '09:00', endTime: '18:00', graceMinutes: 15, halfDayMinutes: 240, overtimeMultiplier: 1.5 },
+      { id: 'shf-2', name: 'Evening Shift', startTime: '13:00', endTime: '22:00', graceMinutes: 15, halfDayMinutes: 240, overtimeMultiplier: 1.5 },
+      { id: 'shf-3', name: 'Full Day Retail', startTime: '09:30', endTime: '21:00', graceMinutes: 15, halfDayMinutes: 300, overtimeMultiplier: 1.5 }
+    ],
+    staff: [
+      { id: 'stf-1', empCode: 'EMP-01', deviceUserId: '101', name: 'A. Kareem', phone: '9840112233', shopId: demoShop.id, role: 'Manager', shiftId: 'shf-3', payType: 'Monthly', basePay: 24000, fingerEnrolled: true, enrolledFingers: 2, rfidCardNo: 'RF-1001', pinFallback: '1101', status: 'Active', joinedDate: todayStr(-180) },
+      { id: 'stf-2', empCode: 'EMP-02', deviceUserId: '102', name: 'S. Murugan', phone: '9840223344', shopId: demoShop.id, role: 'Cashier', shiftId: 'shf-1', payType: 'Monthly', basePay: 16500, fingerEnrolled: true, enrolledFingers: 2, rfidCardNo: 'RF-1002', pinFallback: '1102', status: 'Active', joinedDate: todayStr(-120) },
+      { id: 'stf-3', empCode: 'EMP-03', deviceUserId: '103', name: 'M. Yusuf', phone: '9840334455', shopId: demoShop.id, role: 'Packer', shiftId: 'shf-1', payType: 'Daily', basePay: 600, fingerEnrolled: true, enrolledFingers: 1, rfidCardNo: 'RF-1003', status: 'Active', joinedDate: todayStr(-90) },
+      { id: 'stf-4', empCode: 'EMP-04', deviceUserId: '104', name: 'R. Karthik', phone: '9840445566', shopId: demoShop.id, role: 'Delivery', shiftId: 'shf-2', payType: 'Monthly', basePay: 14000, fingerEnrolled: false, enrolledFingers: 0, pinFallback: '1104', status: 'Active', joinedDate: todayStr(-45) },
+      { id: 'stf-5', empCode: 'EMP-05', deviceUserId: '105', name: 'N. Farhana', phone: '9840556677', shopId: demoShop.id, role: 'Cashier', shiftId: 'shf-2', payType: 'Monthly', basePay: 15500, fingerEnrolled: true, enrolledFingers: 2, rfidCardNo: 'RF-1005', pinFallback: '1105', status: 'Active', joinedDate: todayStr(-60) }
+    ],
+    attendanceLogs: [
+      { id: 'att-1', staffId: 'stf-1', empCode: 'EMP-01', staffName: 'A. Kareem', shopId: demoShop.id, date: todayStr(0), checkIn: '09:25', method: 'Fingerprint', status: 'Present', lateMinutes: 0, overtimeMinutes: 0 },
+      { id: 'att-2', staffId: 'stf-2', empCode: 'EMP-02', staffName: 'S. Murugan', shopId: demoShop.id, date: todayStr(0), checkIn: '09:22', method: 'Fingerprint', status: 'Late', lateMinutes: 22, overtimeMinutes: 0, note: 'Morning traffic delay' },
+      { id: 'att-3', staffId: 'stf-3', empCode: 'EMP-03', staffName: 'M. Yusuf', shopId: demoShop.id, date: todayStr(0), checkIn: '08:58', method: 'RFID', status: 'Present', lateMinutes: 0, overtimeMinutes: 0, note: 'RFID fallback (wet hands)' },
+      { id: 'att-4', staffId: 'stf-4', empCode: 'EMP-04', staffName: 'R. Karthik', shopId: demoShop.id, date: todayStr(0), method: 'Manual Regularized', status: 'Leave', lateMinutes: 0, overtimeMinutes: 0, note: 'Approved Casual Leave' },
+      { id: 'att-5', staffId: 'stf-1', empCode: 'EMP-01', staffName: 'A. Kareem', shopId: demoShop.id, date: todayStr(-1), checkIn: '09:28', checkOut: '21:45', method: 'Fingerprint', status: 'Present', lateMinutes: 0, overtimeMinutes: 45 },
+      { id: 'att-6', staffId: 'stf-2', empCode: 'EMP-02', staffName: 'S. Murugan', shopId: demoShop.id, date: todayStr(-1), checkIn: '09:04', checkOut: '19:00', method: 'Fingerprint', status: 'Present', lateMinutes: 0, overtimeMinutes: 60 },
+      { id: 'att-7', staffId: 'stf-3', empCode: 'EMP-03', staffName: 'M. Yusuf', shopId: demoShop.id, date: todayStr(-1), checkIn: '09:00', checkOut: '18:00', method: 'Fingerprint', status: 'Present', lateMinutes: 0, overtimeMinutes: 0 },
+      { id: 'att-8', staffId: 'stf-5', empCode: 'EMP-05', staffName: 'N. Farhana', shopId: demoShop.id, date: todayStr(-1), checkIn: '13:08', checkOut: '22:15', method: 'Fingerprint', status: 'Present', lateMinutes: 0, overtimeMinutes: 15 }
+    ],
+    staffAdvances: [
+      { id: 'adv-1', date: todayStr(-5), staffId: 'stf-2', staffName: 'S. Murugan', amount: 2000, method: 'CASH', note: 'Mid-month festival advance' },
+      { id: 'adv-2', date: todayStr(-2), staffId: 'stf-3', staffName: 'M. Yusuf', amount: 500, method: 'UPI', note: 'Medical advance' }
+    ],
     ownerWhatsapp: '9840048123'
   };
 }
@@ -937,6 +1022,10 @@ export function loadAdminStore(): AdminStoreData {
         if (!Array.isArray(parsed.purchaseReturns)) parsed.purchaseReturns = fresh.purchaseReturns;
         if (!Array.isArray(parsed.vendorPayments)) parsed.vendorPayments = fresh.vendorPayments;
         if (!Array.isArray(parsed.denominationLogs)) parsed.denominationLogs = fresh.denominationLogs;
+        if (!Array.isArray(parsed.shifts)) parsed.shifts = fresh.shifts;
+        if (!Array.isArray(parsed.staff)) parsed.staff = fresh.staff;
+        if (!Array.isArray(parsed.attendanceLogs)) parsed.attendanceLogs = fresh.attendanceLogs;
+        if (!Array.isArray(parsed.staffAdvances)) parsed.staffAdvances = fresh.staffAdvances;
         return parsed;
       }
     }
