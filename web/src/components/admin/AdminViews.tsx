@@ -18,7 +18,8 @@ import {
   FileText,
   Clock,
   Trash2,
-  Upload
+  Upload,
+  Globe
 } from 'lucide-react';
 import {
   AdminStoreData,
@@ -2756,7 +2757,9 @@ export const AdminSettingsView: React.FC<{
   onPreviewClassicPos: () => void;
   onNotify?: AdminNotifyFn;
   onConfirm?: AdminConfirmFn;
-}> = ({ store, onUpdateStore, onResetDemoData, onPreviewClassicPos, onNotify, onConfirm }) => {
+  isEnglish?: boolean;
+  onToggleLanguage?: (isEnglish: boolean) => void;
+}> = ({ store, onUpdateStore, onResetDemoData, onPreviewClassicPos, onNotify, onConfirm, isEnglish = true, onToggleLanguage }) => {
   const [users, setUsers] = useState<UserAccount[]>(() => loadUsers());
   const [newUser, setNewUser] = useState('');
   const [newPass, setNewPass] = useState('');
@@ -2861,23 +2864,31 @@ export const AdminSettingsView: React.FC<{
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 18, alignItems: 'start' }}>
       {/* Company Information & Receipt Header */}
       <div className="bb-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Company Information & GST Profile</h3>
+        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+          {isEnglish ? 'Company Information & GST Profile' : 'நிறுவன தகவல் & GST விவரம்'}
+        </h3>
         <div>
-          <label style={{ fontSize: 12, fontWeight: 600 }}>Company / Store Legal Name</label>
-          <input value={companyName} onChange={e => setCompanyName(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+          <label style={{ fontSize: 12, fontWeight: 600 }}>
+            {isEnglish ? 'Company / Store Legal Name' : 'நிறுவனம் / கடையின் பெயர்'}
+          </label>
+          <input value={companyName} onChange={e => setCompanyName(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
         </div>
         <div>
-          <label style={{ fontSize: 12, fontWeight: 600 }}>Address</label>
-          <input value={companyAddr} onChange={e => setCompanyAddr(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+          <label style={{ fontSize: 12, fontWeight: 600 }}>
+            {isEnglish ? 'Address' : 'முகவரி'}
+          </label>
+          <input value={companyAddr} onChange={e => setCompanyAddr(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
           <div>
             <label style={{ fontSize: 12, fontWeight: 600 }}>GSTIN</label>
-            <input value={companyGstin} onChange={e => setCompanyGstin(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+            <input value={companyGstin} onChange={e => setCompanyGstin(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
           </div>
           <div>
-            <label style={{ fontSize: 12, fontWeight: 600 }}>Phone</label>
-            <input value={companyPhone} onChange={e => setCompanyPhone(e.target.value)} style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
+            <label style={{ fontSize: 12, fontWeight: 600 }}>
+            {isEnglish ? 'Phone' : 'தொலைபேசி'}
+          </label>
+            <input value={companyPhone} onChange={e => setCompanyPhone(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', padding: 8, borderRadius: 8, border: '1px solid #CBD5E1', marginTop: 4 }} />
           </div>
         </div>
         <button
@@ -2894,19 +2905,66 @@ export const AdminSettingsView: React.FC<{
                 receiptFooter: store.company?.receiptFooter || 'Thank you!'
               }
             });
-            onNotify?.({ type: 'success', title: 'Company Profile Saved', message: 'Updated A4 Tax Invoice & receipt header details.' });
+            onNotify?.({
+              type: 'success',
+              title: isEnglish ? 'Company Profile Saved' : 'நிறுவன விவரம் சேமிக்கப்பட்டது',
+              message: isEnglish ? 'Updated A4 Tax Invoice & receipt header details.' : 'A4 வரி ரசீது தலைப்பு விவரங்கள் புதுப்பிக்கப்பட்டன.'
+            });
           }}
         >
-          Save Company Details
+          {isEnglish ? 'Save Company Details' : 'நிறுவன விவரங்களைச் சேமி'}
         </button>
       </div>
 
-      {/* WhatsApp & Backup Controls */}
+      {/* Language, WhatsApp & Backup Controls */}
       <div className="bb-card" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>WhatsApp, Backup & Demo Tools</h3>
+        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+          {isEnglish ? 'Language, WhatsApp & Demo Tools' : 'மொழி, வாட்ஸ்அப் & டெமோ கருவிகள்'}
+        </h3>
+
+        {/* Display Language Toggle (Syncs with Classic POS) */}
+        <div style={{ padding: 10, borderRadius: 10, background: 'var(--bb-surface-soft)', border: '1px solid var(--bb-border-soft)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 12.5, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Globe size={14} />
+                {isEnglish ? 'Interface Language (Admin & Shop POS)' : 'மென்பொருள் மொழி (நிர்வாகம் & POS)'}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--bb-text-muted)', marginTop: 2 }}>
+                {isEnglish ? 'Switch display language between English and Tamil' : 'ஆங்கிலம் மற்றும் தமிழ் மொழிகளுக்கு இடையே மாற்றவும்'}
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className={isEnglish ? 'bb-btn-primary' : 'bb-btn-outline'}
+                style={{ padding: '5px 12px', fontSize: 12 }}
+                onClick={() => {
+                  onToggleLanguage?.(true);
+                  onNotify?.({ type: 'info', title: 'Language: English', message: 'Switched interface language to English.' });
+                }}
+              >
+                English
+              </button>
+              <button
+                type="button"
+                className={!isEnglish ? 'bb-btn-primary' : 'bb-btn-outline'}
+                style={{ padding: '5px 12px', fontSize: 12 }}
+                onClick={() => {
+                  onToggleLanguage?.(false);
+                  onNotify?.({ type: 'info', title: 'மொழி: தமிழ்', message: 'மென்பொருள் மொழி தமிழாக மாற்றப்பட்டது.' });
+                }}
+              >
+                தமிழ் (Tamil)
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div>
-          <label style={{ fontSize: 12.5, fontWeight: 600 }}>Owner WhatsApp Number (for Daily Reports)</label>
+          <label style={{ fontSize: 12.5, fontWeight: 600 }}>
+            {isEnglish ? 'Owner WhatsApp Number (for Daily Reports)' : 'உரிமையாளர் வாட்ஸ்அப் எண் (தினசரி அறிக்கைக்கு)'}
+          </label>
           <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
             <input
               value={whatsappNo}
@@ -2921,7 +2979,7 @@ export const AdminSettingsView: React.FC<{
                 onNotify?.({ type: 'success', title: 'Owner WhatsApp Saved', message: `Daily closing reports linked to ${whatsappNo}.` });
               }}
             >
-              Save
+              {isEnglish ? 'Save' : 'சேமி'}
             </button>
           </div>
         </div>
@@ -2982,9 +3040,13 @@ export const AdminSettingsView: React.FC<{
       <div className="bb-card" style={{ gridColumn: '1 / -1' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Shop & Admin Logins (RBAC)</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
+              {isEnglish ? 'Shop & Admin Logins (RBAC)' : 'கடை & நிர்வாக உள்நுழைவுகள் (RBAC)'}
+            </h3>
             <div style={{ fontSize: 12, color: 'var(--bb-text-muted)', marginTop: 2 }}>
-              Admin accounts open Modern HQ UI · Shop accounts open Classic Vanigam POS UI · Click any password to edit
+              {isEnglish
+                ? 'Admin accounts open Modern HQ UI · Shop accounts open Classic Vanigam POS UI · Click any password to edit'
+                : 'நிர்வாக கணக்குகள் நவீன HQ திரையைத் திறக்கும் · கடை கணக்குகள் கிளாசிக் வணிகம் POS திரையைத் திறக்கும்'}
             </div>
           </div>
 
