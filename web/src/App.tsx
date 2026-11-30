@@ -51,7 +51,15 @@ export const App: React.FC = () => {
   });
   const [activeModule, setActiveModule] = useState<string>('sales_billing');
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
-  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [appSettings, setAppSettings] = useState<AppSettings>(() => {
+    try {
+      const savedLang = localStorage.getItem('barakah_language');
+      if (savedLang === 'tamil' || savedLang === 'english') {
+        return { ...DEFAULT_SETTINGS, language: savedLang };
+      }
+    } catch {}
+    return DEFAULT_SETTINGS;
+  });
   const [childMinimized, setChildMinimized] = useState<boolean>(false);
   const [childMaximized, setChildMaximized] = useState<boolean>(true);
   const [adminPreviewClassicPos, setAdminPreviewClassicPos] = useState<boolean>(false);
@@ -76,9 +84,13 @@ export const App: React.FC = () => {
   };
 
   const handleToggleLanguage = (isEng: boolean) => {
+    const nextLang = isEng ? 'english' : 'tamil';
+    try {
+      localStorage.setItem('barakah_language', nextLang);
+    } catch {}
     setAppSettings(prev => ({
       ...prev,
-      language: isEng ? 'english' : 'tamil'
+      language: nextLang
     }));
   };
 
@@ -221,6 +233,8 @@ export const App: React.FC = () => {
         currentUser={currentUser}
         onLogOff={handleLogOff}
         onPreviewClassicPos={() => setAdminPreviewClassicPos(true)}
+        isEnglish={isEnglish}
+        onToggleLanguage={handleToggleLanguage}
       />
     );
   }

@@ -55,6 +55,8 @@ interface AdminLayoutProps {
   currentUser: { username: string; role: string };
   onLogOff: () => void;
   onPreviewClassicPos: () => void;
+  isEnglish?: boolean;
+  onToggleLanguage?: (isEnglish: boolean) => void;
 }
 
 type AdminTab = 'dashboard' | 'inventory' | 'masters' | 'orders' | 'purchase' | 'customers' | 'reporting' | 'shops' | 'staff' | 'settings';
@@ -62,7 +64,9 @@ type AdminTab = 'dashboard' | 'inventory' | 'masters' | 'orders' | 'purchase' | 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
   currentUser,
   onLogOff,
-  onPreviewClassicPos
+  onPreviewClassicPos,
+  isEnglish = true,
+  onToggleLanguage
 }) => {
   const [store, setStore] = useState<AdminStoreData>(() => loadAdminStore());
   const [activeTab, setActiveTab] = useState<AdminTab>('dashboard');
@@ -119,16 +123,16 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const totalAlerts = lowOrOutCount + udhaarCount;
 
   const navItems: { id: AdminTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={17} /> },
-    { id: 'inventory', label: 'Inventory', icon: <Package size={17} /> },
-    { id: 'masters', label: 'Masters', icon: <Database size={17} /> },
-    { id: 'orders', label: 'Orders', icon: <Layers size={17} /> },
-    { id: 'purchase', label: 'Purchase', icon: <ShoppingCart size={17} /> },
-    { id: 'customers', label: 'Customers & Udhar', icon: <UsersRound size={17} /> },
-    { id: 'reporting', label: 'Reporting', icon: <BarChart2 size={17} /> },
-    { id: 'shops', label: 'Shops', icon: <Store size={17} /> },
-    { id: 'staff', label: 'Staff & Attendance', icon: <Fingerprint size={17} /> },
-    { id: 'settings', label: 'Settings', icon: <Settings size={17} /> }
+    { id: 'dashboard', label: isEnglish ? 'Dashboard' : 'முகப்பு', icon: <LayoutDashboard size={17} /> },
+    { id: 'inventory', label: isEnglish ? 'Inventory' : 'சரக்கு இருப்பு', icon: <Package size={17} /> },
+    { id: 'masters', label: isEnglish ? 'Masters' : 'முதன்மை பட்டியல்', icon: <Database size={17} /> },
+    { id: 'orders', label: isEnglish ? 'Orders' : 'பில்கள் & ஆர்டர்கள்', icon: <Layers size={17} /> },
+    { id: 'purchase', label: isEnglish ? 'Purchase' : 'கொள்முதல்', icon: <ShoppingCart size={17} /> },
+    { id: 'customers', label: isEnglish ? 'Customers & Udhar' : 'வாடிக்கையாளர்கள் & கடன்', icon: <UsersRound size={17} /> },
+    { id: 'reporting', label: isEnglish ? 'Reporting' : 'அறிக்கைகள்', icon: <BarChart2 size={17} /> },
+    { id: 'shops', label: isEnglish ? 'Shops' : 'கடைகள்', icon: <Store size={17} /> },
+    { id: 'staff', label: isEnglish ? 'Staff & Attendance' : 'ஊழியர்கள் & வருகை', icon: <Fingerprint size={17} /> },
+    { id: 'settings', label: isEnglish ? 'Settings' : 'அமைப்புகள்', icon: <Settings size={17} /> }
   ];
 
   return (
@@ -181,16 +185,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             className="bb-logout-btn"
             onClick={() =>
               handleConfirm({
-                title: 'Sign Out of Deen Stores?',
-                message: 'Are you sure you want to exit the Admin HQ Dashboard and return to the Login screen?',
-                confirmLabel: 'Sign Out',
+                title: isEnglish ? 'Sign Out of Deen Stores?' : 'தீன் ஸ்டோர்ஸ்-லிருந்து வெளியேறவா?',
+                message: isEnglish
+                  ? 'Are you sure you want to exit the Admin HQ Dashboard and return to the Login screen?'
+                  : 'நிர்வாக முகப்பிலிருந்து வெளியேறி உள்நுழைவுத் திரைக்குச் செல்ல விரும்புகிறீர்களா?',
+                confirmLabel: isEnglish ? 'Sign Out' : 'வெளியேறு',
                 danger: false,
                 onConfirm: onLogOff
               })
             }
           >
             <LogOut size={16} />
-            <span>Logout</span>
+            <span>{isEnglish ? 'Logout' : 'வெளியேறு'}</span>
           </button>
         </div>
       </aside>
@@ -204,11 +210,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div>
             {activeTab === 'dashboard' ? (
               <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600 }}>
-                Welcome {currentUser.username} !
+                {isEnglish ? `Welcome ${currentUser.username} !` : `நல்வரவு ${currentUser.username} !`}
               </h1>
             ) : (
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--bb-text-secondary)' }}>
-                Deen Stores HQ &nbsp;/&nbsp; {navItems.find(n => n.id === activeTab)?.label}
+                {isEnglish ? 'Deen Stores HQ' : 'தீன் ஸ்டோர்ஸ் தலைமையகம்'} &nbsp;/&nbsp; {navItems.find(n => n.id === activeTab)?.label}
               </span>
             )}
           </div>
@@ -219,7 +225,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <input
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search products, bills..."
+                placeholder={isEnglish ? 'Search products, bills...' : 'பொருட்கள், பில்களைத் தேடு...'}
               />
               <button className="bb-search-pill-btn" aria-label="Search">
                 <Search size={16} />
@@ -231,10 +237,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               onClick={() => setMobilePreviewOpen(true)}
               className="bb-btn-outline"
               style={{ padding: '5px 11px', fontSize: 12, borderRadius: 999 }}
-              title="Preview Owner Live Mobile View"
+              title={isEnglish ? 'Preview Owner Live Mobile View' : 'உரிமையாளர் மொபைல் காட்சி'}
             >
               <Smartphone size={14} color="currentColor" />
-              Owner Mobile
+              {isEnglish ? 'Owner Mobile' : 'உரிமையாளர் மொபைல்'}
             </button>
 
             {/* Light / Dark Mode Switch Pill matching Screenshot 1-4 */}
@@ -378,6 +384,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               onPreviewClassicPos={onPreviewClassicPos}
               onNotify={handleNotify}
               onConfirm={handleConfirm}
+              isEnglish={isEnglish}
+              onToggleLanguage={onToggleLanguage}
             />
           )}
         </main>
